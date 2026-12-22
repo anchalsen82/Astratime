@@ -1,0 +1,6 @@
+{
+  "name": "24S20 Timetable",
+  "description": "Offline-ready weekly college class timetable and smart alert scheduler for section 24S20 (III year).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

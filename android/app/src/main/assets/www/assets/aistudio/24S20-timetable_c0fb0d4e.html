@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>24S20 Timetable</title>
+<meta name="claude:search" content="A weekly college class timetable app for section 24S20. Shows each day's classes with teacher and room, highlights the current and next class. Simple coloured list layout.">
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#17182b;--mut:#5d607a;--hi:#ffe9a8;color-scheme:light dark;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#14152a;--card:#1f2140;--ink:#f1f2fb;--mut:#a9acc8;--hi:#57470f}}
+:root[data-theme=dark]{--bg:#14152a;--card:#1f2140;--ink:#f1f2fb;--mut:#a9acc8;--hi:#57470f}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:30rem;margin:auto;padding:1rem}
+h1{font-size:1.4rem;margin:0 0 .75rem}
+nav{display:flex;gap:.35rem}
+button{flex:1;padding:.6rem 0;border:0;border-radius:.5rem;background:var(--card);color:var(--ink);font:inherit}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#next{margin:1rem 0;padding:.8rem;border-radius:.5rem;background:var(--hi);font-weight:600}
+.c{display:flex;gap:.8rem;background:var(--card);border-left:.4rem solid;padding:.7rem;margin:.5rem 0;border-radius:.3rem}
+.c time{width:3.6rem;flex:none;font-weight:700}.c small{display:block;color:var(--mut)}
+.now{background:var(--hi)}.now small{color:var(--ink)}
+.up{outline:3px solid var(--ink)}
+</style></head><body><main>
+<h1>24S20 III year timetable</h1><nav></nav><div id="next" aria-live="polite"></div><div id="list"></div></main>
+<script>
+const S={A:["213ADS4314","Mr. Sivamurugan C","#2f6fe0"],B:["212CSE1101","Dr. Bharath Singh J","#3a9d50"],C:["212CSE3304","Dr. Murugeswari R","#7c5cd6"],D:["213CSE4301","Dr. Balakrishnan D","#0f9d9a"],I:["Innovation-S1","Mr. M. Sankaramuthukumar","#a23bc4"],X:["Design Build Operate","","#f08c00"],L:["Lunch","","#e0457b"]};
+const W=[
+"9 10 C 8609,10 11 B 8609,11 12 D 8609,12 13 B 8609,13 14 L -,14 15 A 8609,15 17 I 7209",
+"9 10 A 9312-B,10 11 B 8609,11 12 D 8609,12 13 L -,14 15 C 8609,15 17 D 9312-B L",
+"9 10 A 8609,10 11 B 8609,11 12 C 8609,12 13 L -,13 14 D 8609,15 17 I 7209",
+"9 10 D 8609,10 11 C 8401,11 12 C 8609,12 13 A 8609,13 14 L -,14 15 X -,15 17 C 8401 L",
+"9 10 D 8609,10 12 A 8301-B L,12 13 L -,13 14 A 8606,15 17 X -"].map(d=>d.split(",").map(x=>{const[s,e,k,r,l]=x.split(" ");return{s:+s,e:+e,n:S[k][0]+(l?" lab":""),t:S[k][1],col:S[k][2],r:r=="-"?"":r}}));
+const names=["Mon","Tue","Wed","Thu","Fri"],h=x=>((x+11)%12+1)+":00";
+const today=()=>new Date().getDay()-1;
+let sel=today()>=0&&today()<5?today():0,buzzed="";
+const nav=document.querySelector("nav");
+names.forEach((n,i)=>{const b=document.createElement("button");b.textContent=n;b.onclick=()=>{sel=i;draw()};nav.append(b)});
+function draw(){
+const d=new Date(),m=d.getHours()*60+d.getMinutes(),t=today();
+[...nav.children].forEach((b,i)=>b.setAttribute("aria-pressed",i==sel));
+const up=sel==t&&W[sel].find(c=>c.s*60>m);
+document.getElementById("list").innerHTML=W[sel].map(c=>`<div class="c ${sel==t&&m>=c.s*60&&m<c.e*60?"now":c===up?"up":""}" style="border-color:${c.col}"><time>${h(c.s)}</time><div><b>${c.n}</b><small>${[c.t,c.r&&"Room "+c.r,"until "+h(c.e)].filter(Boolean).join(", ")}</small></div></div>`).join("");
+const n=(W[t]||[]).find(c=>c.s*60>m),box=document.getElementById("next");
+if(!n){box.textContent="No more classes today.";return}
+const left=n.s*60-m;
+box.textContent=(left<=15?"Get ready. ":"Next: ")+n.n+(n.r?" in room "+n.r:"")+" at "+h(n.s)+(left<=60?` (${left} min)`:"");
+const key=d.toDateString()+n.s;
+if(left<=15&&buzzed!=key){buzzed=key;try{navigator.vibrate&&navigator.vibrate(500)}catch(e){}}
+}
+draw();setInterval(draw,20000);
+</script></body></html>
