@@ -128,4 +128,29 @@ class AstraTimeBridge(
         }
         ContextCompat.startForegroundService(activity.applicationContext, serviceIntent)
     }
+
+    @JavascriptInterface
+    fun getAppInfo(): String {
+        return AppUpdater.getAppInfoJson(activity.applicationContext)
+    }
+
+    @JavascriptInterface
+    fun startAppUpdate(downloadUrl: String, targetVersionCode: Long) {
+        AppUpdater.startDownloadAndInstall(
+            activity = activity,
+            rawUrl = downloadUrl,
+            targetVersionCode = targetVersionCode,
+            onEvent = { json -> activity.emitUpdateProgress(json) }
+        )
+    }
+
+    @JavascriptInterface
+    fun requestInstallUnknownAppsPermission() {
+        AppUpdater.openInstallUnknownAppsSettings(activity)
+    }
+
+    @JavascriptInterface
+    fun setUpdateLock(locked: Boolean) {
+        activity.setUpdateLock(locked)
+    }
 }

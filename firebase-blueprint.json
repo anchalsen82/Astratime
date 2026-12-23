@@ -1,0 +1,217 @@
+{
+  "entities": {
+    "DayOrderConfig": {
+      "title": "DayOrderConfig",
+      "description": "Shared university Continuous Day Order configuration synchronized to all users.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the Continuous Day Order System is enabled (ON) or disabled (OFF)."
+        },
+        "semesterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display label for the active semester."
+        },
+        "semesterStartDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "minLength": 10,
+          "maxLength": 10,
+          "description": "Start date of the semester in YYYY-MM-DD format."
+        },
+        "semesterEndDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "minLength": 10,
+          "maxLength": 10,
+          "description": "End date of the semester in YYYY-MM-DD format."
+        },
+        "startDayOrder": {
+          "type": "integer",
+          "enum": [1, 2, 3, 4, 5],
+          "description": "Day Order assigned to the first working day of the semester."
+        },
+        "saturdayDefaultWorking": {
+          "type": "boolean",
+          "description": "Whether Saturdays are working days by default."
+        },
+        "sundayDefaultWorking": {
+          "type": "boolean",
+          "description": "Whether Sundays are working days by default."
+        },
+        "holidays": {
+          "type": "array",
+          "description": "List of official college holidays including academic calendar-detected and manual entries (bounded <= 120 entries; each may include optional source, sourceCalendarId, sourceCalendarTitle)."
+        },
+        "specialWorkingDays": {
+          "type": "array",
+          "description": "List of special working Saturdays or days overriding holidays (bounded <= 100 entries)."
+        },
+        "overrides": {
+          "type": "array",
+          "description": "List of explicit date-wise Day Order overrides (bounded <= 100 entries)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last Admin update."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "UID of the Admin user who performed the last update."
+        }
+      },
+      "required": [
+        "enabled",
+        "semesterName",
+        "semesterStartDate",
+        "semesterEndDate",
+        "startDayOrder",
+        "saturdayDefaultWorking",
+        "sundayDefaultWorking",
+        "holidays",
+        "specialWorkingDays",
+        "overrides",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "AppUpdateConfig": {
+      "title": "AppUpdateConfig",
+      "description": "Shared Android APK release metadata used to notify students of new KLU Time versions.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether automatic update prompts are enabled."
+        },
+        "latestVersionCode": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999999,
+          "description": "Android versionCode of the latest published APK."
+        },
+        "latestVersionName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Display version name of the latest APK (e.g. 1.1.0)."
+        },
+        "downloadUrl": {
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^(|https://.+)$",
+          "description": "Permanent HTTPS APK download URL reused across releases."
+        },
+        "releaseNotes": {
+          "type": "string",
+          "maxLength": 1500,
+          "description": "What's new notes shown in the update popup."
+        },
+        "mandatory": {
+          "type": "boolean",
+          "description": "When true, hides the Later button until the student updates."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last release update."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "UID of the Admin user who published the release."
+        }
+      },
+      "required": [
+        "enabled",
+        "latestVersionCode",
+        "latestVersionName",
+        "downloadUrl",
+        "releaseNotes",
+        "mandatory",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "PublishedVersion": {
+      "title": "PublishedVersion",
+      "description": "Centralized latest published web/PWA build version used to enforce mandatory updates across all clients.",
+      "type": "object",
+      "properties": {
+        "buildId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9._\\-]+$",
+          "description": "Unique build identifier of the latest published KLU Time version."
+        },
+        "versionName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Display version name of the latest published build."
+        },
+        "builtAt": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "ISO timestamp when the latest version was built."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when this published version record was updated."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "UID of the verified Admin account that published this build metadata."
+        }
+      },
+      "required": [
+        "buildId",
+        "versionName",
+        "builtAt",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized Admin account record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the admin."
+        },
+        "addedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "addedAt"]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/DayOrderConfig" },
+      "description": "Global timetable and release configuration documents (/settings/dayOrder, /settings/appUpdate, and /settings/publishedVersion)."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Allowlist of additional Admin UIDs permitted to manage shared settings."
+    }
+  }
+}

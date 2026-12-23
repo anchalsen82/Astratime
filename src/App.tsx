@@ -4,6 +4,7 @@ import {
   BookOpen,
   CalendarDays,
   LayoutGrid,
+  Loader2,
   Moon,
   ShieldCheck,
   Square,
@@ -13,17 +14,24 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_TIMETABLE_META,
+  DEFAULT_WORKING_DAYS,
+  SATURDAY_DAY_INDEX,
+  SUNDAY_DAY_INDEX,
   cloneDefaultSchedule,
   cloneDefaultSubjects,
   formatHourWithPeriod,
   getAppTitle,
   getSessionTitle,
   getWeekdayIndex,
+  isDayWorking,
+  isValidClassSession,
+  normalizeSchedule,
   sortScheduleDay,
   type ClassSession,
   type SubjectInfo,
   type SubjectKey,
   type TimetableMeta,
+  type WorkingDaysConfig,
 } from './data/timetable';
 import {
   applyTheme,
@@ -36,6 +44,7 @@ import {
   loadSubjects,
   loadThemePreference,
   loadTimetableMeta,
+  loadWorkingDays,
   requestNotificationPermission,
   saveAlertSettings,
   saveCustomNames,
@@ -45,6 +54,7 @@ import {
   saveSubjects,
   saveThemePreference,
   saveTimetableMeta,
+  saveWorkingDays,
   showSystemNotification,
   startActiveAlarm,
   stopActiveAlarm,
@@ -62,13 +72,48 @@ import { AlertsView } from './components/AlertsView';
 import { AdminView } from './components/AdminView';
 import { AdminPinGate } from './components/AdminPinGate';
 import { SessionDetailModal } from './components/SessionDetailModal';
+import { AppUpdateModal } from './components/AppUpdateModal';
+import { UpdateCompleteScreen } from './components/UpdateCompleteScreen';
+import { WebUpdateModal } from './components/WebUpdateModal';
 import { loadPinConfig, savePinConfig, type StoredPinConfig } from './lib/adminPin';
 import {
-  isNativeAndroid,
+  requestNativeInstallPermission,
   stopNativeAlarm,
   syncNativeAlarms,
   triggerNativeTestAlarm,
 } from './lib/nativeBridge';
+import { useMandatoryUpdate } from './hooks/useMandatoryUpdate';
+import type { User } from 'firebase/auth';
+import {
+  getEventsForDate,
+  loadAcademicCalendars,
+  mergeAcademicCalendar,
+  saveAcademicCalendars,
+  toLocalDateKey,
+  type SavedAcademicCalendar,
+} from './lib/academicCalendar';
+import {
+  loadDayOrderConfig,
+  resolveDayOrderForDate,
+  saveDayOrderConfigLocal,
+  syncDayOrderHolidaysWithCalendars,
+  type DayOrderConfig,
+} from './lib/dayOrder';
+import { isNativeAndroid } from './lib/nativeBridge';
+import {
+  checkIsCloudAdmin,
+  reconnectFirestoreNetwork,
+  saveDayOrderConfigToCloud,
+  signInWithGoogle,
+  signOutAdmin,
+  subscribeAuthState,
+  subscribeDayOrderConfig,
+} from './lib/firebase';
+import {
+  loadAllOfflineRecords,
+  saveAllOfflineRecords,
+} from './lib/offlineDb';
+import { CURRENT_VERSION_NAME } from './lib/webAppUpdate';
 
 type TabId = 'today' | 'week' | 'subjects' | 'alerts' | 'admin';
 
@@ -90,12 +135,17 @@ const NAV_ITEMS: { id: TabId; label: string; Icon: React.FC<{ className?: string
 export default function App() {
   const [now, setNow] = useState(() => new Date());
   const todayIndex = getWeekdayIndex(now);
-  const [selectedDay, setSelectedDay] = useState(() => (todayIndex >= 0 ? todayIndex : 0));
+  const [selectedDay, setSelectedDay] = useState(() => todayIndex);
+  const [weekOffset, setWeekOffset] = useState(0);
   const [activeTab, setActiveTab] = useState<TabId>('today');
 
   const [meta, setMeta] = useState<TimetableMeta>(() => loadTimetableMeta());
   const [subjects, setSubjects] = useState<Record<SubjectKey, SubjectInfo>>(() => loadSubjects());
   const [schedule, setSchedule] = useState<ClassSession[][]>(() => loadSchedule());
+  const [workingDays, setWorkingDays] = useState<WorkingDaysConfig>(() => loadWorkingDays());
+  const [academicCalendars, setAcademicCalendars] = useState<SavedAcademicCalendar[]>(() =>
+    loadAcademicCalendars()
+  );
   const [settings, setSettings] = useState<AlertSettings>(() => loadAlertSettings());
   const [customNames, setCustomNames] = useState<Partial<Record<SubjectKey, string>>>(() =>
     loadCustomNames()
@@ -108,12 +158,374 @@ export default function App() {
     NotificationPermission | 'unsupported'
   >(() => getNotificationPermissionState());
   const [activeSession, setActiveSession] = useState<ClassSession | null>(null);
+  const [activeSessionDate, setActiveSessionDate] = useState<Date | null>(null);
+  const [activeSessionDayOrderLabel, setActiveSessionDayOrderLabel] = useState<string | undefined>(
+    undefined
+  );
   const [banner, setBanner] = useState<ActiveBanner | null>(null);
   const [alarmRemainingSeconds, setAlarmRemainingSeconds] = useState(0);
   const [offlineReady, setOfflineReady] = useState(false);
 
+  const [dayOrderConfig, setDayOrderConfig] = useState<DayOrderConfig>(() => {
+    const loaded = loadDayOrderConfig();
+    const cals = loadAcademicCalendars();
+    const synced = syncDayOrderHolidaysWithCalendars(loaded, cals);
+    if (synced.changed) {
+      saveDayOrderConfigLocal(synced.config);
+    }
+    return synced.config;
+  });
+  const academicCalendarsRef = useRef<SavedAcademicCalendar[]>(academicCalendars);
+  const dayOrderConfigRef = useRef<DayOrderConfig>(dayOrderConfig);
+  useEffect(() => {
+    academicCalendarsRef.current = academicCalendars;
+  }, [academicCalendars]);
+  useEffect(() => {
+    dayOrderConfigRef.current = dayOrderConfig;
+  }, [dayOrderConfig]);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [isCloudAdmin, setIsCloudAdmin] = useState(false);
+  const [cloudSynced, setCloudSynced] = useState(false);
+  const [lastCloudUpdateIso, setLastCloudUpdateIso] = useState<string | null>(null);
+  const [cloudSaving, setCloudSaving] = useState(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+
+  const isOnline = useOnlineStatus();
+
+  const {
+    isCheckingBootVersion,
+    installedAppVersion,
+    appUpdateConfig,
+    updateProgress,
+    latestWebManifest,
+    isWebUpdating,
+    webUpdateProgress,
+    webUpdateServerUnavailable,
+    webUpdateError,
+    shouldShowNativeUpdateModal,
+    shouldShowWebUpdateModal,
+    showUpdateComplete,
+    isMandatoryUpdateBlocking,
+    handleNativeUpdateNow,
+    handleWebUpdateNow,
+    handleContinueWithoutUpdateServer,
+  } = useMandatoryUpdate({ isCloudAdmin, isOnline });
+
   const [pinConfig, setPinConfig] = useState<StoredPinConfig | null>(() => loadPinConfig());
   const [adminUnlocked, setAdminUnlocked] = useState(false);
+  const offlineHydratedRef = useRef(false);
+  const latestOfflineStateRef = useRef({
+    meta,
+    subjects,
+    schedule,
+    workingDays,
+    academicCalendars,
+    dayOrderConfig,
+    settings,
+    customNames,
+    subjectNotes,
+    theme,
+  });
+
+  useEffect(() => {
+    latestOfflineStateRef.current = {
+      meta,
+      subjects,
+      schedule,
+      workingDays,
+      academicCalendars,
+      dayOrderConfig,
+      settings,
+      customNames,
+      subjectNotes,
+      theme,
+    };
+  }, [
+    meta,
+    subjects,
+    schedule,
+    workingDays,
+    academicCalendars,
+    dayOrderConfig,
+    settings,
+    customNames,
+    subjectNotes,
+    theme,
+  ]);
+
+  // Hydrate from IndexedDB on boot (recovers saved data if localStorage was cleared)
+  // and immediately seed IndexedDB so offline reopening always has complete local data.
+  useEffect(() => {
+    let active = true;
+    const hasLocalKey = (key: string) => {
+      try {
+        return localStorage.getItem(key) !== null;
+      } catch {
+        return false;
+      }
+    };
+
+    void loadAllOfflineRecords()
+      .then((stored) => {
+        if (!active) return;
+
+        if (!hasLocalKey('24s20-meta') && stored.meta) {
+          setMeta(stored.meta);
+          saveTimetableMeta(stored.meta);
+        }
+        if (
+          !hasLocalKey('24s20-subjects') &&
+          stored.subjects &&
+          Object.keys(stored.subjects).length > 0
+        ) {
+          setSubjects(stored.subjects);
+          saveSubjects(stored.subjects);
+        }
+        if (
+          !hasLocalKey('24s20-schedule') &&
+          Array.isArray(stored.schedule) &&
+          stored.schedule.length > 0
+        ) {
+          const normalized = normalizeSchedule(stored.schedule);
+          setSchedule(normalized);
+          saveSchedule(normalized);
+        }
+        if (!hasLocalKey('24s20-working-days') && stored.workingDays) {
+          setWorkingDays(stored.workingDays);
+          saveWorkingDays(stored.workingDays);
+        }
+        if (
+          !hasLocalKey('24s20-academic-calendars') &&
+          Array.isArray(stored.academicCalendars)
+        ) {
+          academicCalendarsRef.current = stored.academicCalendars;
+          setAcademicCalendars(stored.academicCalendars);
+          saveAcademicCalendars(stored.academicCalendars);
+        }
+        if (!hasLocalKey('24s20-day-order-config') && stored.dayOrderConfig) {
+          dayOrderConfigRef.current = stored.dayOrderConfig;
+          setDayOrderConfig(stored.dayOrderConfig);
+          saveDayOrderConfigLocal(stored.dayOrderConfig);
+        }
+        if (!hasLocalKey('24s20-alert-settings') && stored.alertSettings) {
+          setSettings(stored.alertSettings);
+          saveAlertSettings(stored.alertSettings);
+        }
+        if (!hasLocalKey('24s20-custom-names') && stored.customNames) {
+          setCustomNames(stored.customNames);
+          saveCustomNames(stored.customNames);
+        }
+        if (!hasLocalKey('24s20-subject-notes') && stored.subjectNotes) {
+          setSubjectNotes(stored.subjectNotes);
+          saveSubjectNotes(stored.subjectNotes);
+        }
+        if (!hasLocalKey('24s20-theme') && stored.theme) {
+          setTheme(stored.theme);
+          saveThemePreference(stored.theme);
+        }
+        offlineHydratedRef.current = true;
+        const curr = latestOfflineStateRef.current;
+        void saveAllOfflineRecords({
+          meta: curr.meta,
+          subjects: curr.subjects,
+          schedule: curr.schedule,
+          workingDays: curr.workingDays,
+          academicCalendars: curr.academicCalendars,
+          dayOrderConfig: curr.dayOrderConfig,
+          alertSettings: curr.settings,
+          customNames: curr.customNames,
+          subjectNotes: curr.subjectNotes,
+          theme: curr.theme,
+          lastSyncedAt: stored.lastSyncedAt || new Date().toISOString(),
+        });
+      })
+      .catch(() => {
+        offlineHydratedRef.current = true;
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Mirror all timetable, subject, Day Order, holiday, and user setting changes into IndexedDB
+  useEffect(() => {
+    if (!offlineHydratedRef.current) return;
+    void saveAllOfflineRecords({
+      meta,
+      subjects,
+      schedule,
+      workingDays,
+      academicCalendars,
+      dayOrderConfig,
+      alertSettings: settings,
+      customNames,
+      subjectNotes,
+      theme,
+      lastSyncedAt: lastCloudUpdateIso || new Date().toISOString(),
+    });
+  }, [
+    meta,
+    subjects,
+    schedule,
+    workingDays,
+    academicCalendars,
+    dayOrderConfig,
+    settings,
+    customNames,
+    subjectNotes,
+    theme,
+    lastCloudUpdateIso,
+  ]);
+
+  // Subscribe to Firebase Auth and check Admin role for shared cloud settings
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = subscribeAuthState((user) => {
+      if (!active) return;
+      setAuthUser(user);
+      setCloudError(null);
+      if (!user) {
+        setIsCloudAdmin(false);
+        return;
+      }
+      void checkIsCloudAdmin(user)
+        .then((adminOk) => {
+          if (active) setIsCloudAdmin(adminOk);
+        })
+        .catch(() => {
+          if (active) setIsCloudAdmin(false);
+        });
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  // Automatically reconnect cloud sync when internet returns (web + native Android)
+  useEffect(() => {
+    const handleReconnect = () => {
+      void reconnectFirestoreNetwork();
+    };
+    window.addEventListener('online', handleReconnect);
+    return () => {
+      window.removeEventListener('online', handleReconnect);
+    };
+  }, []);
+
+  // Live-subscribe to shared Continuous Day Order config so Admin changes apply to all users
+  useEffect(() => {
+    const unsubscribe = subscribeDayOrderConfig(
+      (payload) => {
+        if (payload) {
+          const synced = syncDayOrderHolidaysWithCalendars(
+            payload.config,
+            academicCalendarsRef.current
+          );
+          dayOrderConfigRef.current = synced.config;
+          setDayOrderConfig(synced.config);
+          saveDayOrderConfigLocal(synced.config);
+          setLastCloudUpdateIso(payload.updatedAtIso);
+          setCloudSynced(true);
+        } else {
+          setCloudSynced(true);
+        }
+      },
+      (err) => {
+        console.warn('Day order sync notice:', err.message);
+      }
+    );
+    return unsubscribe;
+  }, []);
+
+
+
+  // Block browser Back button, Escape key, and scrolling during boot version check or mandatory update screen
+  useEffect(() => {
+    const isLocked = isMandatoryUpdateBlocking || isCheckingBootVersion;
+    if (isLocked) {
+      document.body.style.overflow = 'hidden';
+
+      const guardState = { ...(window.history.state || {}), kluMandatoryUpdateLock: true };
+      if (!window.history.state?.kluMandatoryUpdateLock) {
+        window.history.pushState(guardState, '', window.location.href);
+      }
+
+      const onPopState = () => {
+        window.history.pushState(guardState, '', window.location.href);
+      };
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      };
+
+      window.addEventListener('popstate', onPopState);
+      window.addEventListener('keydown', onKeyDown, true);
+      return () => {
+        document.body.style.overflow = '';
+        window.removeEventListener('popstate', onPopState);
+        window.removeEventListener('keydown', onKeyDown, true);
+      };
+    }
+
+    document.body.style.overflow = '';
+    return undefined;
+  }, [isCheckingBootVersion, isMandatoryUpdateBlocking]);
+
+
+
+  const handleSaveDayOrderConfig = useCallback(
+    async (next: DayOrderConfig) => {
+      dayOrderConfigRef.current = next;
+      setDayOrderConfig(next);
+      saveDayOrderConfigLocal(next);
+      setCloudError(null);
+
+      if (!isCloudAdmin || !authUser) {
+        setCloudError(
+          'Saved locally on this device. Sign in with the Admin Google account to publish to all users.'
+        );
+        return;
+      }
+
+      setCloudSaving(true);
+      try {
+        await saveDayOrderConfigToCloud(next);
+        setCloudSynced(true);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to save to database.';
+        setCloudError(msg);
+        throw err;
+      } finally {
+        setCloudSaving(false);
+      }
+    },
+    [authUser, isCloudAdmin]
+  );
+
+  const handleAdminSignIn = useCallback(async () => {
+    setCloudError(null);
+    try {
+      const user = await signInWithGoogle();
+      const ok = await checkIsCloudAdmin(user);
+      setIsCloudAdmin(ok);
+      if (!ok) {
+        setCloudError('This Google account does not have Admin permissions to publish shared settings.');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Sign-in cancelled or failed.';
+      setCloudError(msg);
+    }
+  }, []);
+
+  const handleAdminSignOut = useCallback(async () => {
+    await signOutAdmin();
+    setIsCloudAdmin(false);
+    setCloudError(null);
+  }, []);
 
   const navigateTab = useCallback(
     (nextTab: TabId) => {
@@ -142,7 +554,6 @@ export default function App() {
     setAdminUnlocked(false);
   };
 
-  const isOnline = useOnlineStatus();
   const { isInstallable, isInstalled, isIOS } = usePWAInstall();
 
   const firedRef = useRef<{ date: string; keys: Set<string> }>({
@@ -217,8 +628,16 @@ export default function App() {
   // Automatically sync timetable alarms with Android AlarmManager when running inside the APK
   useEffect(() => {
     if (!isNativeAndroid()) return;
-    syncNativeAlarms(schedule, subjects, settings, customNames);
-  }, [schedule, subjects, settings, customNames]);
+    syncNativeAlarms(
+      schedule,
+      subjects,
+      settings,
+      customNames,
+      academicCalendars,
+      workingDays,
+      dayOrderConfig
+    );
+  }, [schedule, subjects, settings, customNames, academicCalendars, workingDays, dayOrderConfig]);
 
   // Keep screen awake when enabled so the OS doesn't sleep and pause scheduled alarms
   useEffect(() => {
@@ -285,11 +704,19 @@ export default function App() {
     ]
   );
 
-  // Automatic alert checker reading live dynamic subjects & schedule
+  // Automatic alert checker reading live dynamic subjects, schedule & Continuous Day Order
   useEffect(() => {
     if (!settings.enabled) return;
     const dayIdx = getWeekdayIndex(now);
-    if (dayIdx < 0) return;
+    let scheduleDayIdx = dayIdx;
+
+    if (dayOrderConfig.enabled) {
+      const res = resolveDayOrderForDate(dayOrderConfig, toLocalDateKey(now));
+      if (!res.isWorkingDay || res.timetableDayIndex === null) return;
+      scheduleDayIdx = res.timetableDayIndex;
+    } else if (!isDayWorking(dayIdx, workingDays)) {
+      return;
+    }
 
     const dateKey = now.toDateString();
     if (firedRef.current.date !== dateKey) {
@@ -297,7 +724,7 @@ export default function App() {
     }
 
     const currentMinutes = now.getHours() * 60 + now.getMinutes();
-    const sessions = sortScheduleDay(schedule[dayIdx] ?? []);
+    const sessions = sortScheduleDay(schedule[scheduleDayIdx] ?? []);
 
     for (const session of sessions) {
       const subject = subjects[session.subjectKey];
@@ -342,7 +769,17 @@ export default function App() {
         }
       }
     }
-  }, [now, settings, subjects, schedule, customNames, triggerAlert]);
+  }, [
+    now,
+    settings,
+    subjects,
+    schedule,
+    workingDays,
+    dayOrderConfig,
+    customNames,
+    academicCalendars,
+    triggerAlert,
+  ]);
 
   const handleUpdateSettings = (patch: Partial<AlertSettings>) => {
     setSettings((prev) => {
@@ -465,16 +902,42 @@ export default function App() {
     }
   };
 
+  const handleUpdateWorkingDays = (patch: Partial<WorkingDaysConfig>) => {
+    setWorkingDays((prev) => {
+      const next = { ...prev, ...patch };
+      saveWorkingDays(next);
+      return next;
+    });
+  };
+
   const handleAddSession = (sess: Omit<ClassSession, 'id'>) => {
     const cleanRoom = sess.room.trim();
-    const id = `${sess.dayIndex}-${sess.startHour}-${sess.subjectKey}-${Date.now().toString(36)}`;
+    if (!subjects[sess.subjectKey] || sess.endHour <= sess.startHour) return;
+    const targetDay = Math.max(0, Math.min(6, Math.trunc(sess.dayIndex)));
+    const id = `${targetDay}-${sess.startHour}-${sess.subjectKey}-${Date.now().toString(36)}`;
+    const newSession: ClassSession = {
+      ...sess,
+      dayIndex: targetDay,
+      room: cleanRoom,
+      isLab: Boolean(sess.isLab),
+      id,
+    };
+    if (!isValidClassSession(newSession)) return;
+
     setSchedule((prev) => {
-      const next = prev.map((day, idx) =>
-        idx === sess.dayIndex ? sortScheduleDay([...day, { ...sess, room: cleanRoom, id }]) : day
+      const normalized = normalizeSchedule(prev);
+      const next = normalized.map((day, idx) =>
+        idx === targetDay ? sortScheduleDay([...day, newSession]) : day
       );
       saveSchedule(next);
       return next;
     });
+
+    if (targetDay === SATURDAY_DAY_INDEX && !workingDays.saturdayWorking) {
+      handleUpdateWorkingDays({ saturdayWorking: true });
+    } else if (targetDay === SUNDAY_DAY_INDEX && !workingDays.sundayWorking) {
+      handleUpdateWorkingDays({ sundayWorking: true });
+    }
   };
 
   const handleSaveMeta = (nextMeta: TimetableMeta) => {
@@ -483,13 +946,36 @@ export default function App() {
   };
 
   const handleUpdateSession = (id: string, patch: Partial<Omit<ClassSession, 'id'>>) => {
+    const existingSession = schedule.flat().find((s) => s.id === id) ?? null;
+    if (existingSession) {
+      const candidate: ClassSession = {
+        ...existingSession,
+        ...patch,
+        room: (patch.room ?? existingSession.room).trim(),
+      };
+      if (!subjects[candidate.subjectKey] || !isValidClassSession(candidate)) return;
+      if (candidate.dayIndex === SATURDAY_DAY_INDEX && !workingDays.saturdayWorking) {
+        handleUpdateWorkingDays({ saturdayWorking: true });
+      } else if (candidate.dayIndex === SUNDAY_DAY_INDEX && !workingDays.sundayWorking) {
+        handleUpdateWorkingDays({ sundayWorking: true });
+      }
+    }
+
     setSchedule((prev) => {
+      const normalized = normalizeSchedule(prev);
       let moved: ClassSession | null = null;
-      const without = prev.map((day) => {
+      const without = normalized.map((day) => {
         const idx = day.findIndex((s) => s.id === id);
         if (idx === -1) return day;
-        const updated = { ...day[idx], ...patch };
-        moved = updated;
+        const candidate: ClassSession = {
+          ...day[idx],
+          ...patch,
+          room: (patch.room ?? day[idx].room).trim(),
+        };
+        if (!subjects[candidate.subjectKey] || !isValidClassSession(candidate)) {
+          return day;
+        }
+        moved = candidate;
         return day.filter((s) => s.id !== id);
       });
       if (!moved) return prev;
@@ -504,7 +990,8 @@ export default function App() {
 
   const handleDeleteSession = (dayIndex: number, id: string) => {
     setSchedule((prev) => {
-      const next = prev.map((day, idx) =>
+      const normalized = normalizeSchedule(prev);
+      const next = normalized.map((day, idx) =>
         idx === dayIndex ? day.filter((s) => s.id !== id) : day
       );
       saveSchedule(next);
@@ -515,22 +1002,82 @@ export default function App() {
     }
   };
 
+  const syncHolidaysForCalendars = useCallback(
+    (nextCalendars: SavedAcademicCalendar[], options?: { removedCalendarId?: string }) => {
+      const synced = syncDayOrderHolidaysWithCalendars(
+        dayOrderConfigRef.current,
+        nextCalendars,
+        options
+      );
+      if (!synced.changed) return synced;
+      dayOrderConfigRef.current = synced.config;
+      setDayOrderConfig(synced.config);
+      saveDayOrderConfigLocal(synced.config);
+      if (isCloudAdmin && authUser) {
+        setCloudSaving(true);
+        setCloudError(null);
+        void saveDayOrderConfigToCloud(synced.config)
+          .then(() => setCloudSynced(true))
+          .catch((err) => {
+            const msg = err instanceof Error ? err.message : 'Failed to sync holidays to database.';
+            setCloudError(msg);
+          })
+          .finally(() => setCloudSaving(false));
+      }
+      return synced;
+    },
+    [authUser, isCloudAdmin]
+  );
+
+  const handleSaveAcademicCalendar = (calendar: SavedAcademicCalendar) => {
+    const next = mergeAcademicCalendar(academicCalendarsRef.current, calendar);
+    academicCalendarsRef.current = next;
+    setAcademicCalendars(next);
+    saveAcademicCalendars(next);
+    syncHolidaysForCalendars(next);
+  };
+
+  const handleDeleteAcademicCalendar = (calendarId: string) => {
+    const next = academicCalendarsRef.current.filter((c) => c.id !== calendarId);
+    academicCalendarsRef.current = next;
+    setAcademicCalendars(next);
+    saveAcademicCalendars(next);
+    syncHolidaysForCalendars(next, { removedCalendarId: calendarId });
+  };
+
+  const handleSyncHolidaysFromCalendars = useCallback(() => {
+    const synced = syncHolidaysForCalendars(academicCalendarsRef.current);
+    return { changed: synced.changed, detectedCount: synced.detectedCount };
+  }, [syncHolidaysForCalendars]);
+
+  const handleOpenSession = (session: ClassSession, date?: Date, dayOrderLabel?: string) => {
+    setActiveSession(session);
+    setActiveSessionDate(date ?? null);
+    setActiveSessionDayOrderLabel(dayOrderLabel);
+  };
+
   const handleResetDefaults = () => {
     const defMeta = { ...DEFAULT_TIMETABLE_META };
     const defSubjects = cloneDefaultSubjects();
     const defSchedule = cloneDefaultSchedule();
+    const defWorkingDays = { ...DEFAULT_WORKING_DAYS };
     setMeta(defMeta);
     saveTimetableMeta(defMeta);
     setSubjects(defSubjects);
     setSchedule(defSchedule);
     saveSubjects(defSubjects);
     saveSchedule(defSchedule);
+    setWorkingDays(defWorkingDays);
+    saveWorkingDays(defWorkingDays);
+    setAcademicCalendars([]);
+    saveAcademicCalendars([]);
     setCustomNames({});
     saveCustomNames({});
     setSubjectNotes({});
     saveSubjectNotes({});
     handleUpdateSettings({ mutedSubjects: [] });
     setActiveSession(null);
+    setActiveSessionDate(null);
   };
 
   const handleRequestPermission = async () => {
@@ -565,8 +1112,65 @@ export default function App() {
 
   const showInstallInHeader = !isInstalled && (isInstallable || isIOS);
 
+  // Strict pre-dashboard gate: completely unmount student dashboard whenever a mandatory
+  // update is pending OR while checking the centralized backend version on startup.
+  if (shouldShowNativeUpdateModal) {
+    return (
+      <div className="min-h-screen bg-[#40287d] text-white">
+        <AppUpdateModal
+          installed={installedAppVersion}
+          config={appUpdateConfig}
+          progress={updateProgress}
+          onUpdateNow={handleNativeUpdateNow}
+          onOpenInstallSettings={requestNativeInstallPermission}
+        />
+      </div>
+    );
+  }
+
+  if (shouldShowWebUpdateModal) {
+    return (
+      <div className="min-h-screen bg-[#40287d] text-white">
+        <WebUpdateModal
+          latestManifest={latestWebManifest}
+          isUpdating={isWebUpdating}
+          progress={webUpdateProgress}
+          isOnline={isOnline}
+          serverUnavailable={webUpdateServerUnavailable}
+          errorMessage={webUpdateError}
+          onUpdateNow={handleWebUpdateNow}
+          onContinueWithoutServer={handleContinueWithoutUpdateServer}
+        />
+      </div>
+    );
+  }
+
+  if (showUpdateComplete) {
+    return <UpdateCompleteScreen versionName={CURRENT_VERSION_NAME} />;
+  }
+
+  if (isCheckingBootVersion) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="min-h-screen bg-[#f5f6fa] dark:bg-[#0f1120] text-[#131629] dark:text-[#eef0fa] flex flex-col items-center justify-center p-6 select-none"
+      >
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Loader2
+            className="h-7 w-7 animate-spin text-[#2f5ee0] dark:text-[#89abff]"
+            aria-hidden="true"
+          />
+          <p className="text-base font-bold tracking-tight font-display">{appTitle}</p>
+          <p className="text-xs text-[#585e7a] dark:text-[#9ba1bf]">Checking for updates…</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#f5f6fa] text-[#131629] dark:bg-[#0f1120] dark:text-[#eef0fa] flex flex-col">
+      <div className="flex flex-1 flex-col">
       {/* Top Bar — 3-Zone Contract */}
       <header className="sticky top-0 z-30 border-b border-[#e4e7f0] dark:border-[#232745] bg-[#f5f6fa]/90 dark:bg-[#0f1120]/90 backdrop-blur-md pt-safe">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-8">
@@ -603,21 +1207,18 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: Single primary action */}
-          <div className="flex items-center shrink-0">
-            {showInstallInHeader ? (
-              <PWAInstallButton variant="primary" />
-            ) : (
-              <button
-                type="button"
-                onClick={handleToggleQuickTheme}
-                aria-label="Toggle light or dark theme"
-                className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#e4e7f0] dark:border-[#2a2f52] bg-white dark:bg-[#171a2f] text-[#131629] dark:text-[#eef0fa] hover:bg-[#eef0f8] dark:hover:bg-[#232745] transition-colors shrink-0"
-              >
-                <Sun className="h-4 w-4 hidden dark:block" />
-                <Moon className="h-4 w-4 block dark:hidden" />
-              </button>
-            )}
+          {/* Zone 3: Actions */}
+          <div className="flex items-center gap-2 shrink-0">
+            {showInstallInHeader && <PWAInstallButton variant="primary" />}
+            <button
+              type="button"
+              onClick={handleToggleQuickTheme}
+              aria-label="Toggle light or dark theme"
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#e4e7f0] dark:border-[#2a2f52] bg-white dark:bg-[#171a2f] text-[#131629] dark:text-[#eef0fa] hover:bg-[#eef0f8] dark:hover:bg-[#232745] transition-colors shrink-0"
+            >
+              <Sun className="h-4 w-4 hidden dark:block" />
+              <Moon className="h-4 w-4 block dark:hidden" />
+            </button>
           </div>
         </div>
       </header>
@@ -673,11 +1274,13 @@ export default function App() {
       {/* Main Content */}
       <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-12">
         {!isOnline && (
-          <div className="mb-5 flex items-center gap-2.5 rounded-xl border border-[#e4c462] dark:border-[#78611a] bg-[#fff6d6] dark:bg-[#3a2f10] px-4 py-2.5 text-xs sm:text-sm text-[#5c4807] dark:text-[#ffe082]">
-            <WifiOff className="h-4 w-4 shrink-0" />
-            <span>
-              Offline mode — showing your cached {meta.sectionName} schedule. Alerts continue working locally.
-            </span>
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-5 flex items-center gap-2.5 rounded-xl border border-[#e4c462] dark:border-[#78611a] bg-[#fff6d6] dark:bg-[#3a2f10] px-4 py-2.5 text-xs sm:text-sm font-medium text-[#5c4807] dark:text-[#ffe082]"
+          >
+            <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>You&apos;re Offline – Using Saved Data</span>
           </div>
         )}
 
@@ -687,12 +1290,17 @@ export default function App() {
             todayIndex={todayIndex}
             selectedDay={selectedDay}
             onSelectDay={setSelectedDay}
+            weekOffset={weekOffset}
+            onChangeWeekOffset={setWeekOffset}
+            academicCalendars={academicCalendars}
+            workingDays={workingDays}
+            dayOrderConfig={dayOrderConfig}
             meta={meta}
             subjects={subjects}
             schedule={schedule}
             settings={settings}
             customNames={customNames}
-            onOpenSession={setActiveSession}
+            onOpenSession={handleOpenSession}
             onNavigateAlerts={() => navigateTab('alerts')}
             onNavigateAdmin={() => navigateTab('admin')}
           />
@@ -702,12 +1310,17 @@ export default function App() {
           <WeekView
             now={now}
             todayIndex={todayIndex}
+            weekOffset={weekOffset}
+            onChangeWeekOffset={setWeekOffset}
+            academicCalendars={academicCalendars}
+            workingDays={workingDays}
+            dayOrderConfig={dayOrderConfig}
             meta={meta}
             subjects={subjects}
             schedule={schedule}
             use24h={settings.use24h}
             customNames={customNames}
-            onOpenSession={setActiveSession}
+            onOpenSession={handleOpenSession}
           />
         )}
 
@@ -733,6 +1346,8 @@ export default function App() {
             meta={meta}
             subjects={subjects}
             schedule={schedule}
+            workingDays={workingDays}
+            dayOrderConfig={dayOrderConfig}
             settings={settings}
             onUpdateSettings={handleUpdateSettings}
             notificationPermission={notificationPermission}
@@ -745,6 +1360,7 @@ export default function App() {
             isOnline={isOnline}
             offlineReady={offlineReady}
             customNames={customNames}
+            academicCalendars={academicCalendars}
           />
         )}
 
@@ -761,6 +1377,8 @@ export default function App() {
               onSaveMeta={handleSaveMeta}
               subjects={subjects}
               schedule={schedule}
+              workingDays={workingDays}
+              onUpdateWorkingDays={handleUpdateWorkingDays}
               use24h={settings.use24h}
               pinConfig={pinConfig}
               onSavePinConfig={handleSavePinConfig}
@@ -772,6 +1390,20 @@ export default function App() {
               onUpdateSession={handleUpdateSession}
               onDeleteSession={handleDeleteSession}
               onResetDefaults={handleResetDefaults}
+              academicCalendars={academicCalendars}
+              onSaveAcademicCalendar={handleSaveAcademicCalendar}
+              onDeleteAcademicCalendar={handleDeleteAcademicCalendar}
+              onSyncHolidaysFromCalendars={handleSyncHolidaysFromCalendars}
+              dayOrderConfig={dayOrderConfig}
+              onSaveDayOrderConfig={handleSaveDayOrderConfig}
+              authUser={authUser}
+              isCloudAdmin={isCloudAdmin}
+              cloudSynced={cloudSynced}
+              lastCloudUpdateIso={lastCloudUpdateIso}
+              cloudSaving={cloudSaving}
+              cloudError={cloudError}
+              onAdminSignIn={handleAdminSignIn}
+              onAdminSignOut={handleAdminSignOut}
             />
           ))}
       </main>
@@ -786,7 +1418,7 @@ export default function App() {
           </span>
           <span>
             {offlineReady ? 'Cached for offline use' : 'Works locally in your browser'} · Default
-            reminder {settings.leadMinutes} min before class
+            reminder {settings.leadMinutes} min before class · v{CURRENT_VERSION_NAME}
           </span>
         </div>
       </footer>
@@ -822,15 +1454,28 @@ export default function App() {
       {activeSession && (
         <SessionDetailModal
           session={activeSession}
+          sessionDate={activeSessionDate}
+          dayOrderLabel={activeSessionDayOrderLabel}
+          dayEvents={
+            activeSessionDate
+              ? getEventsForDate(academicCalendars, toLocalDateKey(activeSessionDate))
+              : []
+          }
           subjects={subjects}
           settings={settings}
           customNames={customNames}
           subjectNotes={subjectNotes}
           onUpdateSubjectNote={handleUpdateSubjectNote}
           onToggleMuteSubject={handleToggleMuteSubject}
-          onClose={() => setActiveSession(null)}
+          onClose={() => {
+            setActiveSession(null);
+            setActiveSessionDate(null);
+            setActiveSessionDayOrderLabel(undefined);
+          }}
         />
       )}
+
+      </div>
     </div>
   );
 }

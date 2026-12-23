@@ -18,6 +18,8 @@ import {
   DAY_NAMES,
   DAY_SHORT,
   PRESET_SUBJECT_COLORS,
+  SATURDAY_DAY_INDEX,
+  SUNDAY_DAY_INDEX,
   formatHourWithPeriod,
   getAppTitle,
   getSubjectStats,
@@ -26,13 +28,22 @@ import {
   type SubjectInfo,
   type SubjectKey,
   type TimetableMeta,
+  type WorkingDaysConfig,
 } from '../data/timetable';
+
+import type { User } from 'firebase/auth';
+import { AcademicCalendarUpload } from './AcademicCalendarUpload';
+import { DayOrderAdminCard } from './DayOrderAdminCard';
+import type { SavedAcademicCalendar } from '../lib/academicCalendar';
+import type { DayOrderConfig } from '../lib/dayOrder';
 
 interface AdminViewProps {
   meta: TimetableMeta;
   onSaveMeta: (meta: TimetableMeta) => void;
   subjects: Record<SubjectKey, SubjectInfo>;
   schedule: ClassSession[][];
+  workingDays: WorkingDaysConfig;
+  onUpdateWorkingDays: (patch: Partial<WorkingDaysConfig>) => void;
   use24h: boolean;
   pinConfig: StoredPinConfig | null;
   onSavePinConfig: (config: StoredPinConfig | null) => void;
@@ -48,9 +59,23 @@ interface AdminViewProps {
   onUpdateSession: (id: string, patch: Partial<Omit<ClassSession, 'id'>>) => void;
   onDeleteSession: (dayIndex: number, id: string) => void;
   onResetDefaults: () => void;
+  academicCalendars: SavedAcademicCalendar[];
+  onSaveAcademicCalendar: (calendar: SavedAcademicCalendar) => void;
+  onDeleteAcademicCalendar: (calendarId: string) => void;
+  onSyncHolidaysFromCalendars: () => { changed: boolean; detectedCount: number };
+  dayOrderConfig: DayOrderConfig;
+  onSaveDayOrderConfig: (next: DayOrderConfig) => Promise<void>;
+  authUser: User | null;
+  isCloudAdmin: boolean;
+  cloudSynced: boolean;
+  lastCloudUpdateIso: string | null;
+  cloudSaving: boolean;
+  cloudError: string | null;
+  onAdminSignIn: () => Promise<void>;
+  onAdminSignOut: () => Promise<void>;
 }
 
-type AdminSection = 'subjects' | 'schedule' | 'details';
+type AdminSection = 'subjects' | 'schedule' | 'dayOrder' | 'details';
 
 const HOUR_OPTIONS = Array.from({ length: 16 }, (_, i) => i + 7); // 7:00 .. 22:00
 
@@ -59,6 +84,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onSaveMeta,
   subjects,
   schedule,
+  workingDays,
+  onUpdateWorkingDays,
   use24h,
   pinConfig,
   onSavePinConfig,
@@ -70,6 +97,20 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onUpdateSession,
   onDeleteSession,
   onResetDefaults,
+  academicCalendars,
+  onSaveAcademicCalendar,
+  onDeleteAcademicCalendar,
+  onSyncHolidaysFromCalendars,
+  dayOrderConfig,
+  onSaveDayOrderConfig,
+  authUser,
+  isCloudAdmin,
+  cloudSynced,
+  lastCloudUpdateIso,
+  cloudSaving,
+  cloudError,
+  onAdminSignIn,
+  onAdminSignOut,
 }) => {
   const [section, setSection] = useState<AdminSection>('subjects');
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -343,6 +384,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
       isLab: slotIsLab,
     });
     const addedLabel = subjects[activeSubjectForSlot]?.code ?? 'Class';
+    const autoEnabledWeekend =
+      (selectedDay === SATURDAY_DAY_INDEX && !workingDays.saturdayWorking) ||
+      (selectedDay === SUNDAY_DAY_INDEX && !workingDays.sundayWorking);
     setSlotRoom(subjects[activeSubjectForSlot]?.defaultRoom ?? '');
     setSlotIsLab(false);
     setSlotError(null);
@@ -351,7 +395,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
       setSlotStart(slotEnd);
       setSlotEnd(Math.min(22, slotEnd + 1));
     }
-    showToast(`Added ${addedLabel} on ${DAY_SHORT[selectedDay]}`);
+    showToast(
+      autoEnabledWeekend
+        ? `Added ${addedLabel} on ${DAY_SHORT[selectedDay]} · ${DAY_NAMES[selectedDay]} enabled`
+        : `Added ${addedLabel} on ${DAY_SHORT[selectedDay]}`
+    );
   };
 
   const startEditSession = (sess: ClassSession) => {
@@ -377,8 +425,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
     });
     setEditingSessionId(null);
     if (editSessDay !== selectedDay) {
+      const autoEnabledWeekend =
+        (editSessDay === SATURDAY_DAY_INDEX && !workingDays.saturdayWorking) ||
+        (editSessDay === SUNDAY_DAY_INDEX && !workingDays.sundayWorking);
       setSelectedDay(editSessDay);
-      showToast(`Moved class slot to ${DAY_SHORT[editSessDay]}`);
+      showToast(
+        autoEnabledWeekend
+          ? `Moved class slot to ${DAY_SHORT[editSessDay]} · ${DAY_NAMES[editSessDay]} enabled`
+          : `Moved class slot to ${DAY_SHORT[editSessDay]}`
+      );
     } else {
       showToast('Updated class slot');
     }
@@ -412,6 +467,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
               [
                 { id: 'subjects', label: 'Subjects' },
                 { id: 'schedule', label: 'Class slots' },
+                { id: 'dayOrder', label: 'Day order' },
                 { id: 'details', label: 'Settings' },
               ] as const
             ).map(({ id, label }) => {
@@ -801,10 +857,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
           <div
             role="tablist"
             aria-label="Select day to edit"
-            className="grid grid-cols-5 gap-1 rounded-xl bg-[#eaedf5] dark:bg-[#1a1d35] p-1 w-full sm:max-w-md"
+            className="grid grid-cols-7 gap-1 rounded-xl bg-[#eaedf5] dark:bg-[#1a1d35] p-1 w-full sm:max-w-xl"
           >
             {DAY_SHORT.map((label, idx) => {
               const active = selectedDay === idx;
+              const isWeekendHoliday =
+                (idx === SUNDAY_DAY_INDEX && !workingDays.sundayWorking) ||
+                (idx === SATURDAY_DAY_INDEX && !workingDays.saturdayWorking);
               return (
                 <button
                   key={label}
@@ -816,10 +875,12 @@ export const AdminView: React.FC<AdminViewProps> = ({
                     setEditingSessionId(null);
                     setDeletingSessionId(null);
                   }}
-                  className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors min-h-[42px] whitespace-nowrap ${
+                  className={`rounded-lg px-1.5 sm:px-3 py-2 text-xs sm:text-sm font-medium transition-colors min-h-[42px] whitespace-nowrap ${
                     active
                       ? 'bg-white dark:bg-[#2a2f52] text-[#131629] dark:text-[#eef0fa] shadow-sm'
-                      : 'text-[#585e7a] dark:text-[#9ba1bf] hover:text-[#131629] dark:hover:text-[#eef0fa]'
+                      : isWeekendHoliday
+                        ? 'text-[#848aa6] dark:text-[#7880a3] hover:text-[#131629] dark:hover:text-[#eef0fa]'
+                        : 'text-[#585e7a] dark:text-[#9ba1bf] hover:text-[#131629] dark:hover:text-[#eef0fa]'
                   }`}
                 >
                   {label}
@@ -827,6 +888,97 @@ export const AdminView: React.FC<AdminViewProps> = ({
               );
             })}
           </div>
+
+          {(selectedDay === SATURDAY_DAY_INDEX || selectedDay === SUNDAY_DAY_INDEX) && (
+            <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#e4e7f0] dark:border-[#262a47] bg-white dark:bg-[#171a2f] px-4 sm:px-5 py-3.5">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-semibold text-[#131629] dark:text-[#eef0fa]">
+                    {selectedDay === SATURDAY_DAY_INDEX
+                      ? 'Saturday working day'
+                      : 'Sunday working day'}
+                  </p>
+                  {selectedDay === SUNDAY_DAY_INDEX && !workingDays.sundayWorking && (
+                    <span className="inline-flex items-center rounded-md border border-[#f5d0cc] bg-[#fef3f2] px-2 py-0.5 text-[11px] font-medium text-[#a12a22] dark:border-[#5b2a29] dark:bg-[#2c191a] dark:text-[#f8b4ae]">
+                      Holiday
+                    </span>
+                  )}
+                  {selectedDay === SATURDAY_DAY_INDEX && !workingDays.saturdayWorking && (
+                    <span className="inline-flex items-center rounded-md border border-[#e4e7f0] bg-[#f5f6fa] px-2 py-0.5 text-[11px] font-medium text-[#585e7a] dark:border-[#313659] dark:bg-[#20243d] dark:text-[#9ba1bf]">
+                      Disabled
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-[#585e7a] dark:text-[#9ba1bf]">
+                  {selectedDay === SATURDAY_DAY_INDEX
+                    ? workingDays.saturdayWorking
+                      ? 'Enabled — saved Saturday classes appear on the Homepage and Daily Summary.'
+                      : daySessions.length > 0
+                        ? 'Disabled — saved Saturday slots are kept here and hidden from the Homepage until enabled.'
+                        : 'Disabled by default. Toggle on or add a class below to configure Saturday classes.'
+                    : workingDays.sundayWorking
+                      ? 'Enabled — saved Sunday classes appear on the Homepage and Daily Summary.'
+                      : daySessions.length > 0
+                        ? 'Marked as Holiday — saved Sunday slots stay hidden from the Homepage until enabled.'
+                        : 'Marked as Holiday by default. Toggle on or add a class below only if Sunday is a working day.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={
+                  selectedDay === SATURDAY_DAY_INDEX
+                    ? workingDays.saturdayWorking
+                    : workingDays.sundayWorking
+                }
+                aria-label={
+                  selectedDay === SATURDAY_DAY_INDEX
+                    ? 'Toggle Saturday working day'
+                    : 'Toggle Sunday working day'
+                }
+                onClick={() => {
+                  if (selectedDay === SATURDAY_DAY_INDEX) {
+                    const nextVal = !workingDays.saturdayWorking;
+                    onUpdateWorkingDays({ saturdayWorking: nextVal });
+                    showToast(
+                      nextVal
+                        ? 'Saturday enabled as a working day'
+                        : 'Saturday marked as non-working day'
+                    );
+                  } else {
+                    const nextVal = !workingDays.sundayWorking;
+                    onUpdateWorkingDays({ sundayWorking: nextVal });
+                    showToast(
+                      nextVal
+                        ? 'Sunday enabled as a working day'
+                        : 'Sunday marked as Holiday'
+                    );
+                  }
+                }}
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f5ee0] ${
+                  (
+                    selectedDay === SATURDAY_DAY_INDEX
+                      ? workingDays.saturdayWorking
+                      : workingDays.sundayWorking
+                  )
+                    ? 'bg-[#2f5ee0]'
+                    : 'bg-[#d0d5e4] dark:bg-[#313659]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                    (
+                      selectedDay === SATURDAY_DAY_INDEX
+                        ? workingDays.saturdayWorking
+                        : workingDays.sundayWorking
+                    )
+                      ? 'translate-x-6'
+                      : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Add Class Slot Form */}
@@ -1158,6 +1310,25 @@ export const AdminView: React.FC<AdminViewProps> = ({
       )}
 
 
+      {/* CONTINUOUS DAY ORDER SYSTEM */}
+      {section === 'dayOrder' && (
+        <DayOrderAdminCard
+          config={dayOrderConfig}
+          academicCalendars={academicCalendars}
+          onSyncHolidaysFromCalendars={onSyncHolidaysFromCalendars}
+          onSaveConfig={onSaveDayOrderConfig}
+          authUser={authUser}
+          isCloudAdmin={isCloudAdmin}
+          cloudSynced={cloudSynced}
+          lastCloudUpdateIso={lastCloudUpdateIso}
+          cloudSaving={cloudSaving}
+          cloudError={cloudError}
+          onSignIn={onAdminSignIn}
+          onSignOut={onAdminSignOut}
+          onNotify={showToast}
+        />
+      )}
+
       {/* TIMETABLE DETAILS EDITOR */}
       {section === 'details' && (
         <section className="rounded-2xl border border-[#e4e7f0] dark:border-[#262a47] bg-white dark:bg-[#171a2f] p-5 sm:p-6 max-w-2xl">
@@ -1240,11 +1411,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 type="text"
                 value={draftAppName}
                 onChange={(e) => setDraftAppName(e.target.value)}
-                placeholder="Default: AstraTime"
+                placeholder="Default: KLU Time"
                 className="w-full rounded-lg border border-[#d6dae8] dark:border-[#313659] bg-white dark:bg-[#131629] px-3 py-2.5 text-sm text-[#131629] dark:text-[#eef0fa] focus:outline-none focus:border-[#2f5ee0]"
               />
               <p className="mt-1 text-[11px] text-[#585e7a] dark:text-[#9ba1bf]">
-                Shown in the top bar, browser tab title, and footer. Leave blank to use AstraTime automatically.
+                Shown in the top bar, browser tab title, and footer. Leave blank to use KLU Time automatically.
               </p>
             </div>
 
@@ -1281,6 +1452,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
               </button>
             </div>
           </form>
+
+          <AcademicCalendarUpload
+            academicCalendars={academicCalendars}
+            onSaveCalendar={onSaveAcademicCalendar}
+            onDeleteCalendar={onDeleteAcademicCalendar}
+            onNotify={showToast}
+          />
         </section>
       )}
 
@@ -1564,7 +1742,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                   setDraftSectionName('24S20');
                   setDraftYearLabel('III Year');
                   setDraftSubtitle('');
-                  setDraftAppName('AstraTime');
+                  setDraftAppName('KLU Time');
                   showToast('Restored default 24S20 timetable');
                 }}
                 className="rounded-lg bg-[#c92a2a] px-4 py-2 text-sm font-medium text-white hover:bg-[#a61e1e] disabled:opacity-45 disabled:cursor-not-allowed transition-opacity min-h-[42px]"

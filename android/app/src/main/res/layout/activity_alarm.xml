@@ -18,7 +18,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="20dp"
-        android:text="ASTRATIME ALARM"
+        android:text="KLU TIME ALARM"
         android:textColor="#89abff"
         android:textSize="12sp"
         android:letterSpacing="0.14"

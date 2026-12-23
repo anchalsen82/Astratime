@@ -30,7 +30,7 @@ class AlarmService : Service() {
     private var vibrator: Vibrator? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var endTimeMillis: Long = 0L
-    private var currentTitle: String = "AstraTime Alarm"
+    private var currentTitle: String = "KLU Time Alarm"
     private var currentBody: String = "Time for class"
     private var isRunning = false
 
@@ -62,7 +62,7 @@ class AlarmService : Service() {
             return START_NOT_STICKY
         }
 
-        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "AstraTime Alarm"
+        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "KLU Time Alarm"
         val body = intent?.getStringExtra(EXTRA_BODY) ?: "Time for class"
         val durationSeconds = (intent?.getIntExtra(EXTRA_DURATION_SECONDS, 60) ?: 60).coerceAtLeast(60)
         val soundEnabled = intent?.getBooleanExtra(EXTRA_SOUND_ENABLED, true) ?: true
@@ -120,7 +120,7 @@ class AlarmService : Service() {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = pm.newWakeLock(
                 PowerManager.PARTIAL_WAKE_LOCK,
-                "AstraTime::AlarmServiceWakeLock"
+                "KLUTime::AlarmServiceWakeLock"
             ).apply {
                 setReferenceCounted(false)
                 acquire(timeoutMs)
@@ -237,7 +237,7 @@ class AlarmService : Service() {
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "AstraTime Class Alarms",
+            "KLU Time Class Alarms",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = "Continuous alarm ringing and vibration for scheduled classes."

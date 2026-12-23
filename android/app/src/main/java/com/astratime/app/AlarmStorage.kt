@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 data class ScheduledAlarm(
     val id: String,
-    val dayIndex: Int, // 0 = Mon .. 4 = Fri
+    val dayIndex: Int, // 0 = Mon .. 5 = Sat, 6 = Sun
     val triggerMinute: Int,
     val title: String,
     val body: String,
@@ -67,7 +67,7 @@ object AlarmStorage {
                 items.add(
                     ScheduledAlarm(
                         id = id,
-                        dayIndex = item.optInt("dayIndex", 0).coerceIn(0, 4),
+                        dayIndex = item.optInt("dayIndex", 0).coerceIn(0, 6),
                         triggerMinute = item.optInt("triggerMinute", 540),
                         title = item.optString("title", "Class reminder"),
                         body = item.optString("body", "Time for class"),

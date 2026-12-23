@@ -134,7 +134,7 @@ object AlarmScheduler {
     }
 
     /**
-     * Converts (dayIndex: 0=Mon..4=Fri, triggerMinute: minutes since midnight, may be negative)
+     * Converts (dayIndex: 0=Mon..6=Sun, triggerMinute: minutes since midnight, may be negative)
      * into the next future UTC epoch millisecond in the device's local timezone.
      */
     fun computeNextWeeklyTriggerMillis(dayIndex: Int, triggerMinute: Int): Long {
@@ -147,7 +147,7 @@ object AlarmScheduler {
         val hour = normalizedMinute / 60
         val minute = normalizedMinute % 60
 
-        // Map Mon=0..Fri=4 -> Calendar.MONDAY(2)..Calendar.FRIDAY(6)
+        // Map Mon=0..Sat=5..Sun=6 -> Calendar.MONDAY(2)..Calendar.SATURDAY(7)..Calendar.SUNDAY(1)
         val baseCalendarDay = dayIndex + Calendar.MONDAY
         val adjustedCalendarDay = ((baseCalendarDay - Calendar.SUNDAY + dayShift) % 7 + 7) % 7 + Calendar.SUNDAY
 

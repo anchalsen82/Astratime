@@ -18,11 +18,15 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import org.json.JSONObject
 import java.io.IOException
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+
+    @Volatile
+    private var updateLockActive: Boolean = false
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -53,6 +57,10 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (updateLockActive) {
+                    // Block back button while mandatory update popup is displayed
+                    return
+                }
                 if (webView.canGoBack()) {
                     webView.goBack()
                 } else {
@@ -65,6 +73,23 @@ class MainActivity : AppCompatActivity() {
         requestPostNotificationsIfNeeded(forceSettingsFallback = false)
         // Re-sync alarms on launch in case the app was updated or permission just granted
         AlarmScheduler.rescheduleAllFromStorage(this)
+        // Clean up any previously downloaded update APK once the new version is installed
+        AppUpdater.cleanupOldApks(this)
+    }
+
+    fun setUpdateLock(locked: Boolean) {
+        updateLockActive = locked
+    }
+
+    fun emitUpdateProgress(jsonPayload: String) {
+        runOnUiThread {
+            if (!::webView.isInitialized) return@runOnUiThread
+            val quoted = JSONObject.quote(jsonPayload)
+            webView.evaluateJavascript(
+                "window.__kluUpdateProgress && window.__kluUpdateProgress($quoted);",
+                null
+            )
+        }
     }
 
     fun requestPostNotificationsIfNeeded(forceSettingsFallback: Boolean) {

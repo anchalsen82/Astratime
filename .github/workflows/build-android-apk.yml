@@ -1,4 +1,4 @@
-name: Build AstraTime Android APK
+name: Build KLU Time Android APK
 
 on:
   workflow_dispatch:
@@ -26,7 +26,7 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Install dependencies & build AstraTime web bundle
+      - name: Install dependencies & build KLU Time web bundle
         run: |
           npm install
           npm run build
@@ -45,8 +45,8 @@ jobs:
         working-directory: android
         run: gradle assembleDebug --stacktrace
 
-      - name: Upload AstraTime APK artifact
+      - name: Upload KLU Time APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AstraTime-debug-apk
+          name: KLU-Time-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk

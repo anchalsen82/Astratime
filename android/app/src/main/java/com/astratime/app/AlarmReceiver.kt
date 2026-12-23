@@ -16,7 +16,7 @@ class AlarmReceiver : BroadcastReceiver() {
         val serviceIntent = Intent(context, AlarmService::class.java).apply {
             action = AlarmService.ACTION_START
             putExtra(AlarmService.EXTRA_ALARM_ID, alarmId)
-            putExtra(AlarmService.EXTRA_TITLE, intent.getStringExtra(AlarmService.EXTRA_TITLE) ?: "AstraTime Alarm")
+            putExtra(AlarmService.EXTRA_TITLE, intent.getStringExtra(AlarmService.EXTRA_TITLE) ?: "KLU Time Alarm")
             putExtra(AlarmService.EXTRA_BODY, intent.getStringExtra(AlarmService.EXTRA_BODY) ?: "Time for class")
             putExtra(
                 AlarmService.EXTRA_DURATION_SECONDS,

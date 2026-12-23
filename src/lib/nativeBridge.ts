@@ -1,15 +1,31 @@
 import {
+  DEFAULT_WORKING_DAYS,
   getSessionTitle,
+  isDayWorking,
+  isValidClassSession,
   sortScheduleDay,
   type ClassSession,
   type SubjectInfo,
   type SubjectKey,
+  type WorkingDaysConfig,
 } from '../data/timetable';
 import type { AlarmTone, AlertSettings } from './alerts';
+import { toLocalDateKey, type SavedAcademicCalendar } from './academicCalendar';
+import {
+  DEFAULT_DAY_ORDER_CONFIG,
+  resolveDayOrderForDate,
+  type DayOrderConfig,
+} from './dayOrder';
+import {
+  APP_PACKAGE_NAME,
+  APP_VERSION_CODE,
+  APP_VERSION_NAME,
+  type InstalledAppVersion,
+} from './appUpdate';
 
 export interface NativeAlarmItem {
   id: string;
-  dayIndex: number; // 0 = Mon .. 4 = Fri
+  dayIndex: number; // 0 = Mon .. 6 = Sun
   triggerMinute: number; // minutes since midnight (may be negative if before 00:00)
   title: string;
   body: string;
@@ -32,6 +48,14 @@ export interface NativeAlarmStatus {
   batteryOptimizationIgnored: boolean;
 }
 
+export interface NativeUpdateProgressEvent {
+  status: 'downloading' | 'verifying' | 'permission_required' | 'ready_to_install' | 'error';
+  progress: number; // 0..100 or -1 if indeterminate
+  downloadedBytes: number;
+  totalBytes: number;
+  message?: string;
+}
+
 interface AstraTimeNativeInterface {
   isNative(): boolean;
   syncAlarms(jsonPayload: string): void;
@@ -48,11 +72,16 @@ interface AstraTimeNativeInterface {
     vibrationEnabled: boolean,
     alarmTone: string
   ): void;
+  getAppInfo?(): string;
+  startAppUpdate?(downloadUrl: string, targetVersionCode: number): void;
+  requestInstallUnknownAppsPermission?(): void;
+  setUpdateLock?(locked: boolean): void;
 }
 
 declare global {
   interface Window {
     AstraTimeNative?: AstraTimeNativeInterface;
+    __kluUpdateProgress?: (payload: string | NativeUpdateProgressEvent) => void;
   }
 }
 
@@ -84,14 +113,37 @@ export function buildNativeAlarmPayload(
   schedule: ClassSession[][],
   subjects: Record<SubjectKey, SubjectInfo>,
   settings: AlertSettings,
-  customNames: Partial<Record<SubjectKey, string>>
+  customNames: Partial<Record<SubjectKey, string>>,
+  _academicCalendars: SavedAcademicCalendar[] = [],
+  workingDays: WorkingDaysConfig = DEFAULT_WORKING_DAYS,
+  dayOrderConfig: DayOrderConfig = DEFAULT_DAY_ORDER_CONFIG,
+  referenceDate: Date = new Date()
 ): NativeAlarmPayload {
   const alarms: NativeAlarmItem[] = [];
   const safeDuration = Math.max(60, Math.round(settings.alertDurationSeconds || 60));
 
-  for (let dayIndex = 0; dayIndex < 5; dayIndex++) {
-    const daySessions = sortScheduleDay(schedule[dayIndex] ?? []);
+  for (let offset = 0; offset < 7; offset++) {
+    const date = new Date(
+      referenceDate.getFullYear(),
+      referenceDate.getMonth(),
+      referenceDate.getDate() + offset
+    );
+    const dayIndex = (date.getDay() + 6) % 7; // 0 = Mon .. 6 = Sun
+    let scheduleDayIndex: number | null = dayIndex;
+
+    if (dayOrderConfig.enabled) {
+      const res = resolveDayOrderForDate(dayOrderConfig, toLocalDateKey(date));
+      if (!res.isWorkingDay || res.timetableDayIndex === null) {
+        continue;
+      }
+      scheduleDayIndex = res.timetableDayIndex;
+    } else if (!isDayWorking(dayIndex, workingDays)) {
+      continue;
+    }
+
+    const daySessions = sortScheduleDay(schedule[scheduleDayIndex] ?? []);
     for (const session of daySessions) {
+      if (!isValidClassSession(session)) continue;
       const subject = subjects[session.subjectKey];
       if (!subject) continue;
       if (!settings.includeLunch && subject.isBreak) continue;
@@ -103,7 +155,7 @@ export function buildNativeAlarmPayload(
 
       if (settings.leadMinutes > 0) {
         alarms.push({
-          id: `pre-${session.id}`,
+          id: `pre-${dayIndex}-${session.id}`,
           dayIndex,
           triggerMinute: startMinute - settings.leadMinutes,
           title: `Get ready · ${titleName}`,
@@ -114,7 +166,7 @@ export function buildNativeAlarmPayload(
 
       if (settings.alertAtStart) {
         alarms.push({
-          id: `start-${session.id}`,
+          id: `start-${dayIndex}-${session.id}`,
           dayIndex,
           triggerMinute: startMinute,
           title: `Starting now · ${titleName}`,
@@ -139,11 +191,22 @@ export function syncNativeAlarms(
   schedule: ClassSession[][],
   subjects: Record<SubjectKey, SubjectInfo>,
   settings: AlertSettings,
-  customNames: Partial<Record<SubjectKey, string>>
+  customNames: Partial<Record<SubjectKey, string>>,
+  academicCalendars: SavedAcademicCalendar[] = [],
+  workingDays: WorkingDaysConfig = DEFAULT_WORKING_DAYS,
+  dayOrderConfig: DayOrderConfig = DEFAULT_DAY_ORDER_CONFIG
 ): boolean {
   if (!isNativeAndroid()) return false;
   try {
-    const payload = buildNativeAlarmPayload(schedule, subjects, settings, customNames);
+    const payload = buildNativeAlarmPayload(
+      schedule,
+      subjects,
+      settings,
+      customNames,
+      academicCalendars,
+      workingDays,
+      dayOrderConfig
+    );
     window.AstraTimeNative!.syncAlarms(JSON.stringify(payload));
     return true;
   } catch {
@@ -203,4 +266,97 @@ export function requestNativeBatteryExemption(): void {
   } catch {
     // ignore
   }
+}
+
+export function getNativeAppInfo(): InstalledAppVersion {
+  const fallback: InstalledAppVersion = {
+    isNative: false,
+    packageName: APP_PACKAGE_NAME,
+    versionCode: APP_VERSION_CODE,
+    versionName: APP_VERSION_NAME,
+    canInstallPackages: false,
+    hasCachedApk: false,
+  };
+  if (!isNativeAndroid()) return fallback;
+  try {
+    const raw = window.AstraTimeNative?.getAppInfo?.();
+    if (!raw) return { ...fallback, isNative: true };
+    const parsed = JSON.parse(raw) as Partial<InstalledAppVersion>;
+    return {
+      isNative: true,
+      packageName:
+        typeof parsed.packageName === 'string' && parsed.packageName.trim()
+          ? parsed.packageName.trim()
+          : APP_PACKAGE_NAME,
+      versionCode:
+        typeof parsed.versionCode === 'number' && Number.isFinite(parsed.versionCode)
+          ? Math.max(1, Math.round(parsed.versionCode))
+          : APP_VERSION_CODE,
+      versionName:
+        typeof parsed.versionName === 'string' && parsed.versionName.trim()
+          ? parsed.versionName.trim()
+          : APP_VERSION_NAME,
+      canInstallPackages: Boolean(parsed.canInstallPackages),
+      hasCachedApk: Boolean(parsed.hasCachedApk),
+    };
+  } catch {
+    return { ...fallback, isNative: true };
+  }
+}
+
+export function startNativeAppUpdate(downloadUrl: string, targetVersionCode: number): boolean {
+  if (!isNativeAndroid() || !window.AstraTimeNative?.startAppUpdate) return false;
+  try {
+    window.AstraTimeNative.startAppUpdate(downloadUrl, Math.round(targetVersionCode));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function requestNativeInstallPermission(): void {
+  try {
+    window.AstraTimeNative?.requestInstallUnknownAppsPermission?.();
+  } catch {
+    // ignore
+  }
+}
+
+export function setNativeUpdateLock(locked: boolean): void {
+  if (!isNativeAndroid()) return;
+  try {
+    window.AstraTimeNative?.setUpdateLock?.(Boolean(locked));
+  } catch {
+    // ignore
+  }
+}
+
+export function subscribeNativeUpdateProgress(
+  listener: (event: NativeUpdateProgressEvent) => void
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = (payload: string | NativeUpdateProgressEvent) => {
+    try {
+      const parsed =
+        typeof payload === 'string'
+          ? (JSON.parse(payload) as Partial<NativeUpdateProgressEvent>)
+          : payload;
+      if (!parsed || typeof parsed.status !== 'string') return;
+      listener({
+        status: parsed.status as NativeUpdateProgressEvent['status'],
+        progress: typeof parsed.progress === 'number' ? parsed.progress : 0,
+        downloadedBytes: typeof parsed.downloadedBytes === 'number' ? parsed.downloadedBytes : 0,
+        totalBytes: typeof parsed.totalBytes === 'number' ? parsed.totalBytes : 0,
+        message: typeof parsed.message === 'string' ? parsed.message : undefined,
+      });
+    } catch {
+      // ignore malformed bridge event
+    }
+  };
+  window.__kluUpdateProgress = handler;
+  return () => {
+    if (window.__kluUpdateProgress === handler) {
+      delete window.__kluUpdateProgress;
+    }
+  };
 }

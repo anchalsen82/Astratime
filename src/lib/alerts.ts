@@ -1,11 +1,14 @@
 import {
   DEFAULT_TIMETABLE_META,
+  DEFAULT_WORKING_DAYS,
   cloneDefaultSchedule,
   cloneDefaultSubjects,
+  normalizeSchedule,
   type ClassSession,
   type SubjectInfo,
   type SubjectKey,
   type TimetableMeta,
+  type WorkingDaysConfig,
 } from '../data/timetable';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
@@ -48,6 +51,7 @@ const THEME_KEY = '24s20-theme';
 const NOTES_KEY = '24s20-subject-notes';
 const SUBJECTS_KEY = '24s20-subjects';
 const SCHEDULE_KEY = '24s20-schedule';
+const WORKING_DAYS_KEY = '24s20-working-days';
 const META_KEY = '24s20-meta';
 
 export function loadTimetableMeta(): TimetableMeta {
@@ -55,11 +59,13 @@ export function loadTimetableMeta(): TimetableMeta {
     const raw = localStorage.getItem(META_KEY);
     if (!raw) return { ...DEFAULT_TIMETABLE_META };
     const parsed = JSON.parse(raw) as Partial<TimetableMeta>;
+    const savedAppName = parsed.appName?.trim();
+    const isOldDefault = savedAppName === 'AstraTime' || savedAppName === 'Astra Time';
     return {
       sectionName: parsed.sectionName?.trim() || DEFAULT_TIMETABLE_META.sectionName,
       yearLabel: parsed.yearLabel ?? DEFAULT_TIMETABLE_META.yearLabel,
       subtitle: parsed.subtitle ?? DEFAULT_TIMETABLE_META.subtitle,
-      appName: parsed.appName?.trim() ? parsed.appName.trim() : DEFAULT_TIMETABLE_META.appName,
+      appName: savedAppName && !isOldDefault ? savedAppName : DEFAULT_TIMETABLE_META.appName,
     };
   } catch {
     return { ...DEFAULT_TIMETABLE_META };
@@ -100,11 +106,11 @@ export function loadSchedule(): ClassSession[][] {
   try {
     const raw = localStorage.getItem(SCHEDULE_KEY);
     if (!raw) return cloneDefaultSchedule();
-    const parsed = JSON.parse(raw) as ClassSession[][];
-    if (!Array.isArray(parsed) || parsed.length !== 5) {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed) || parsed.length < 5 || parsed.length > 7) {
       return cloneDefaultSchedule();
     }
-    return parsed;
+    return normalizeSchedule(parsed);
   } catch {
     return cloneDefaultSchedule();
   }
@@ -112,11 +118,35 @@ export function loadSchedule(): ClassSession[][] {
 
 export function saveSchedule(schedule: ClassSession[][]): void {
   try {
-    localStorage.setItem(SCHEDULE_KEY, JSON.stringify(schedule));
+    localStorage.setItem(SCHEDULE_KEY, JSON.stringify(normalizeSchedule(schedule)));
   } catch {
     // ignore quota errors
   }
 }
+
+export function loadWorkingDays(): WorkingDaysConfig {
+  try {
+    const raw = localStorage.getItem(WORKING_DAYS_KEY);
+    if (!raw) return { ...DEFAULT_WORKING_DAYS };
+    const parsed = JSON.parse(raw) as Partial<WorkingDaysConfig>;
+    return {
+      saturdayWorking: Boolean(parsed?.saturdayWorking),
+      sundayWorking: Boolean(parsed?.sundayWorking),
+    };
+  } catch {
+    return { ...DEFAULT_WORKING_DAYS };
+  }
+}
+
+export function saveWorkingDays(config: WorkingDaysConfig): void {
+  try {
+    localStorage.setItem(WORKING_DAYS_KEY, JSON.stringify(config));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+const VALID_LEAD_MINUTES = new Set([5, 10, 15, 20, 30]);
 
 export function loadAlertSettings(): AlertSettings {
   try {
@@ -127,7 +157,11 @@ export function loadAlertSettings(): AlertSettings {
     const alertDurationSeconds = Number.isFinite(rawDuration)
       ? Math.max(60, Math.round(rawDuration))
       : 60;
-    return { ...DEFAULT_ALERT_SETTINGS, ...parsed, alertDurationSeconds };
+    const rawLead = Number(parsed.leadMinutes ?? DEFAULT_ALERT_SETTINGS.leadMinutes);
+    const leadMinutes = VALID_LEAD_MINUTES.has(rawLead)
+      ? rawLead
+      : DEFAULT_ALERT_SETTINGS.leadMinutes;
+    return { ...DEFAULT_ALERT_SETTINGS, ...parsed, alertDurationSeconds, leadMinutes };
   } catch {
     return DEFAULT_ALERT_SETTINGS;
   }

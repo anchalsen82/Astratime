@@ -10,9 +10,16 @@ import {
   type SubjectKey,
 } from '../data/timetable';
 import type { AlertSettings } from '../lib/alerts';
+import {
+  formatShortDateLabel,
+  type AcademicEvent,
+} from '../lib/academicCalendar';
 
 interface SessionDetailModalProps {
   session: ClassSession;
+  sessionDate?: Date | null;
+  dayOrderLabel?: string;
+  dayEvents?: AcademicEvent[];
   subjects: Record<SubjectKey, SubjectInfo>;
   settings: AlertSettings;
   customNames: Partial<Record<SubjectKey, string>>;
@@ -24,6 +31,9 @@ interface SessionDetailModalProps {
 
 export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
   session,
+  sessionDate,
+  dayOrderLabel,
+  dayEvents: _dayEvents = [],
   subjects,
   settings,
   customNames,
@@ -94,8 +104,15 @@ export const SessionDetailModal: React.FC<SessionDetailModalProps> = ({
           <div className="flex items-center gap-2.5">
             <Clock className="h-4 w-4 text-[#585e7a] dark:text-[#9ba1bf] shrink-0" />
             <dd className="tabular-nums">
-              {DAY_NAMES[session.dayIndex]} · {formatHourWithPeriod(session.startHour, settings.use24h)} –{' '}
+              {DAY_NAMES[session.dayIndex]}
+              {sessionDate ? `, ${formatShortDateLabel(sessionDate)}` : ''} ·{' '}
+              {formatHourWithPeriod(session.startHour, settings.use24h)} –{' '}
               {formatHourWithPeriod(session.endHour, settings.use24h)} ({getDurationLabel(session.startHour, session.endHour)})
+              {dayOrderLabel ? (
+                <span className="block text-xs font-medium text-[#2850be] dark:text-[#9cb7ff] mt-0.5">
+                  {dayOrderLabel}
+                </span>
+              ) : null}
             </dd>
           </div>
           {session.room && (

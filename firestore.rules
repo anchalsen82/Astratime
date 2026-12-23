@@ -1,0 +1,294 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        (
+          request.auth.token.email == 'anchalsen82@gmail.com' ||
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function isIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidHolidayList(items) {
+      return items is list &&
+        items.size() <= 120 &&
+        (
+          items.size() == 0 ||
+          (
+            items[0] is map &&
+            items[0].keys().hasAll(['id', 'date', 'name']) &&
+            items[0].keys().hasOnly(['id', 'date', 'endDate', 'name', 'source', 'sourceCalendarId', 'sourceCalendarTitle']) &&
+            items[0].id is string && items[0].id.size() >= 1 && items[0].id.size() <= 80 &&
+            isIsoDate(items[0].date) &&
+            (!('endDate' in items[0]) || isIsoDate(items[0].endDate)) &&
+            items[0].name is string && items[0].name.size() >= 1 && items[0].name.size() <= 120 &&
+            (!('source' in items[0]) || items[0].source in ['manual', 'academic_calendar']) &&
+            (!('sourceCalendarId' in items[0]) || (items[0].sourceCalendarId is string && items[0].sourceCalendarId.size() >= 1 && items[0].sourceCalendarId.size() <= 80)) &&
+            (!('sourceCalendarTitle' in items[0]) || (items[0].sourceCalendarTitle is string && items[0].sourceCalendarTitle.size() >= 1 && items[0].sourceCalendarTitle.size() <= 120))
+          )
+        );
+    }
+
+    function isValidSpecialWorkingList(items) {
+      return items is list &&
+        items.size() <= 100 &&
+        (
+          items.size() == 0 ||
+          (
+            items[0] is map &&
+            items[0].keys().hasAll(['id', 'date', 'label']) &&
+            items[0].keys().hasOnly(['id', 'date', 'label', 'dayOrderOverride']) &&
+            items[0].id is string && items[0].id.size() >= 1 && items[0].id.size() <= 80 &&
+            isIsoDate(items[0].date) &&
+            items[0].label is string && items[0].label.size() >= 1 && items[0].label.size() <= 120 &&
+            (!('dayOrderOverride' in items[0]) || items[0].dayOrderOverride in [1, 2, 3, 4, 5])
+          )
+        );
+    }
+
+    function isValidOverrideList(items) {
+      return items is list &&
+        items.size() <= 100 &&
+        (
+          items.size() == 0 ||
+          (
+            items[0] is map &&
+            items[0].keys().hasAll(['id', 'date', 'dayOrder', 'reason']) &&
+            items[0].keys().hasOnly(['id', 'date', 'dayOrder', 'reason']) &&
+            items[0].id is string && items[0].id.size() >= 1 && items[0].id.size() <= 80 &&
+            isIsoDate(items[0].date) &&
+            items[0].dayOrder in [1, 2, 3, 4, 5] &&
+            items[0].reason is string && items[0].reason.size() >= 1 && items[0].reason.size() <= 160
+          )
+        );
+    }
+
+    function isValidDayOrderConfig(data) {
+      return data.keys().hasAll([
+          'enabled',
+          'semesterName',
+          'semesterStartDate',
+          'semesterEndDate',
+          'startDayOrder',
+          'saturdayDefaultWorking',
+          'sundayDefaultWorking',
+          'holidays',
+          'specialWorkingDays',
+          'overrides',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'enabled',
+          'semesterName',
+          'semesterStartDate',
+          'semesterEndDate',
+          'startDayOrder',
+          'saturdayDefaultWorking',
+          'sundayDefaultWorking',
+          'holidays',
+          'specialWorkingDays',
+          'overrides',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        data.enabled is bool &&
+        data.semesterName is string && data.semesterName.size() >= 1 && data.semesterName.size() <= 120 &&
+        isIsoDate(data.semesterStartDate) &&
+        isIsoDate(data.semesterEndDate) &&
+        data.semesterEndDate >= data.semesterStartDate &&
+        data.startDayOrder in [1, 2, 3, 4, 5] &&
+        data.saturdayDefaultWorking is bool &&
+        data.sundayDefaultWorking is bool &&
+        isValidHolidayList(data.holidays) &&
+        isValidSpecialWorkingList(data.specialWorkingDays) &&
+        isValidOverrideList(data.overrides) &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedBy == request.auth.uid;
+    }
+
+    function isValidAppUpdateConfig(data) {
+      return data.keys().hasAll([
+          'enabled',
+          'latestVersionCode',
+          'latestVersionName',
+          'downloadUrl',
+          'releaseNotes',
+          'mandatory',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'enabled',
+          'latestVersionCode',
+          'latestVersionName',
+          'downloadUrl',
+          'releaseNotes',
+          'mandatory',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        data.enabled is bool &&
+        data.latestVersionCode is int && data.latestVersionCode >= 1 && data.latestVersionCode <= 999999 &&
+        data.latestVersionName is string && data.latestVersionName.size() >= 1 && data.latestVersionName.size() <= 40 &&
+        data.downloadUrl is string && data.downloadUrl.size() <= 512 &&
+        (data.downloadUrl == '' || data.downloadUrl.matches('^https://[^\\s]+$')) &&
+        data.releaseNotes is string && data.releaseNotes.size() <= 1500 &&
+        data.mandatory is bool &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedBy == request.auth.uid;
+    }
+
+    function isValidPublishedVersion(data) {
+      return data.keys().hasAll([
+          'buildId',
+          'versionName',
+          'builtAt',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'buildId',
+          'versionName',
+          'builtAt',
+          'updatedAt',
+          'updatedBy'
+        ]) &&
+        data.buildId is string && data.buildId.size() >= 1 && data.buildId.size() <= 80 &&
+        data.buildId.matches('^[a-zA-Z0-9._\\-]+$') &&
+        data.versionName is string && data.versionName.size() >= 1 && data.versionName.size() <= 40 &&
+        data.builtAt is string && data.builtAt.size() <= 64 &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedBy == request.auth.uid;
+    }
+
+    function isValidAdminMember(data, docId) {
+      return data.keys().hasAll(['uid', 'addedAt']) &&
+        data.keys().hasOnly(['uid', 'addedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == docId &&
+        data.addedAt is timestamp;
+    }
+
+    // Public read of non-PII shared settings; only verified Admins can mutate.
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'dayOrder' || settingId == 'appUpdate' || settingId == 'publishedVersion');
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidId(settingId) &&
+        incoming().updatedAt == request.time &&
+        isVerifiedAdmin() &&
+        (
+          (settingId == 'dayOrder' && isValidDayOrderConfig(incoming())) ||
+          (settingId == 'appUpdate' && isValidAppUpdateConfig(incoming())) ||
+          (settingId == 'publishedVersion' && isValidPublishedVersion(incoming()))
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(settingId) &&
+        incoming().updatedAt == request.time &&
+        isVerifiedAdmin() &&
+        (
+          (
+            settingId == 'dayOrder' &&
+            isValidDayOrderConfig(incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'enabled',
+              'semesterName',
+              'semesterStartDate',
+              'semesterEndDate',
+              'startDayOrder',
+              'saturdayDefaultWorking',
+              'sundayDefaultWorking',
+              'holidays',
+              'specialWorkingDays',
+              'overrides',
+              'updatedAt',
+              'updatedBy'
+            ])
+          ) ||
+          (
+            settingId == 'appUpdate' &&
+            isValidAppUpdateConfig(incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'enabled',
+              'latestVersionCode',
+              'latestVersionName',
+              'downloadUrl',
+              'releaseNotes',
+              'mandatory',
+              'updatedAt',
+              'updatedBy'
+            ])
+          ) ||
+          (
+            settingId == 'publishedVersion' &&
+            isValidPublishedVersion(incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'buildId',
+              'versionName',
+              'builtAt',
+              'updatedAt',
+              'updatedBy'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn() &&
+        isValidId(settingId) &&
+        (settingId == 'dayOrder' || settingId == 'appUpdate' || settingId == 'publishedVersion') &&
+        isVerifiedAdmin();
+    }
+
+    // Admin allowlist: only verified Admins can manage, signed-in user may get their own doc
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() &&
+        isValidId(adminUid) &&
+        (request.auth.uid == adminUid || isVerifiedAdmin());
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidId(adminUid) &&
+        isValidAdminMember(incoming(), adminUid) &&
+        incoming().addedAt == request.time &&
+        isVerifiedAdmin();
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+        isValidId(adminUid) &&
+        isVerifiedAdmin();
+    }
+  }
+}

@@ -81,7 +81,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'p
               <ol className="mt-4 space-y-3 text-sm text-[#3d425c] dark:text-[#c7cbe0] leading-relaxed">
                 <li>1. Tap the <strong>Share</strong> button in your Safari toolbar.</li>
                 <li>2. Scroll down and select <strong>Add to Home Screen</strong>.</li>
-                <li>3. Tap <strong>Add</strong> to use AstraTime offline anytime.</li>
+                <li>3. Tap <strong>Add</strong> to use KLU Time offline anytime.</li>
               </ol>
               <button
                 type="button"

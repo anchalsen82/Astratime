@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "AstraTime"
+rootProject.name = "KLUTime"
 include(":app")

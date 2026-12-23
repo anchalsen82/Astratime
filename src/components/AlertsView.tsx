@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { CURRENT_VERSION_NAME } from '../lib/webAppUpdate';
 import { Bell, Calendar, Check, Copy, Download, Monitor, Moon, ShieldCheck, Square, Sun, Volume2, Wifi, WifiOff } from 'lucide-react';
 import {
   DAY_NAMES,
@@ -7,11 +8,13 @@ import {
   formatMinutesAsClock,
   generateICS,
   getSessionTitle,
+  isDayWorking,
   sortScheduleDay,
   type ClassSession,
   type SubjectInfo,
   type SubjectKey,
   type TimetableMeta,
+  type WorkingDaysConfig,
 } from '../data/timetable';
 import {
   isVibrationSupported,
@@ -29,6 +32,13 @@ import {
   type NativeAlarmStatus,
 } from '../lib/nativeBridge';
 import { PWAInstallButton } from './PWAInstallButton';
+import { toLocalDateKey, type SavedAcademicCalendar } from '../lib/academicCalendar';
+import {
+  DEFAULT_DAY_ORDER_CONFIG,
+  findNextWorkingDayResolution,
+  resolveDayOrderForDate,
+  type DayOrderConfig,
+} from '../lib/dayOrder';
 
 interface AlertsViewProps {
   now: Date;
@@ -36,6 +46,8 @@ interface AlertsViewProps {
   meta: TimetableMeta;
   subjects: Record<SubjectKey, SubjectInfo>;
   schedule: ClassSession[][];
+  workingDays: WorkingDaysConfig;
+  dayOrderConfig?: DayOrderConfig;
   settings: AlertSettings;
   onUpdateSettings: (next: Partial<AlertSettings>) => void;
   notificationPermission: NotificationPermission | 'unsupported';
@@ -48,6 +60,7 @@ interface AlertsViewProps {
   isOnline: boolean;
   offlineReady: boolean;
   customNames: Partial<Record<SubjectKey, string>>;
+  academicCalendars: SavedAcademicCalendar[];
 }
 
 const LEAD_OPTIONS = [5, 10, 15, 20, 30];
@@ -64,6 +77,8 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
   meta,
   subjects,
   schedule,
+  workingDays,
+  dayOrderConfig = DEFAULT_DAY_ORDER_CONFIG,
   settings,
   onUpdateSettings,
   notificationPermission,
@@ -95,9 +110,38 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
     };
   }, [nativeAndroid]);
 
+  const dayOrderEnabled = dayOrderConfig.enabled;
+  const todayDateKey = toLocalDateKey(now);
+  const todayDayOrder = dayOrderEnabled
+    ? resolveDayOrderForDate(dayOrderConfig, todayDateKey)
+    : null;
+  const nextWorkingDayOrder =
+    dayOrderEnabled && (!todayDayOrder?.isWorkingDay || todayDayOrder.timetableDayIndex === null)
+      ? findNextWorkingDayResolution(dayOrderConfig, todayDateKey)
+      : null;
+
+  const todayIsWorking = dayOrderEnabled
+    ? Boolean(todayDayOrder?.isWorkingDay && todayDayOrder.timetableDayIndex !== null)
+    : isDayWorking(todayIndex, workingDays);
+
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
-  const targetDayIndex = todayIndex >= 0 ? todayIndex : 0;
+  const targetDayIndex = dayOrderEnabled
+    ? (todayDayOrder?.timetableDayIndex ?? nextWorkingDayOrder?.resolution.timetableDayIndex ?? 0)
+    : todayIsWorking
+      ? todayIndex
+      : 0;
+
+  const alertPlanHeading = dayOrderEnabled
+    ? todayIsWorking && todayDayOrder?.dayOrder
+      ? `Today's alert plan (Day ${todayDayOrder.dayOrder} · ${todayDayOrder.timetableDayName} TT)`
+      : nextWorkingDayOrder?.resolution.dayOrder
+        ? `Next working day plan (Day ${nextWorkingDayOrder.resolution.dayOrder} · ${nextWorkingDayOrder.resolution.timetableDayName} TT)`
+        : 'Next working day alert plan'
+    : todayIsWorking
+      ? `Today's alert plan (${DAY_NAMES[todayIndex]})`
+      : 'Monday alert plan';
+
   const targetSessions = sortScheduleDay(schedule[targetDayIndex] ?? []).filter((s) => {
     const sub = subjects[s.subjectKey];
     if (!sub) return false;
@@ -121,6 +165,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
       alertAtStart: settings.alertAtStart,
       includeLunch: settings.includeLunch,
       mutedSubjects: settings.mutedSubjects,
+      workingDays,
     });
     const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -137,7 +182,8 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
     const lines: string[] = [
       `${meta.sectionName} Alarm Times (${settings.leadMinutes} min before class)`,
     ];
-    for (let d = 0; d < 5; d++) {
+    for (let d = 0; d < 7; d++) {
+      if (!isDayWorking(d, workingDays)) continue;
       const daySessions = sortScheduleDay(schedule[d] ?? []).filter((s) => {
         const sub = subjects[s.subjectKey];
         if (!sub) return false;
@@ -349,7 +395,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                 label="Keep screen awake for alarms"
                 description={
                   wakeLockSupported
-                    ? 'Prevents your phone from locking while AstraTime is open so scheduled alarms fire right on time.'
+                    ? 'Prevents your phone from locking while KLU Time is open so scheduled alarms fire right on time.'
                     : 'Not supported on this browser.'
                 }
                 checked={Boolean(settings.wakeLockEnabled)}
@@ -517,7 +563,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
                     Native Android background alarms
                   </h2>
                   <p className="mt-1 text-xs leading-relaxed text-[#585e7a] dark:text-[#9ba1bf]">
-                    Alarms are scheduled with Android AlarmManager so they ring and vibrate continuously even when AstraTime is closed or your phone is locked.
+                    Alarms are scheduled with Android AlarmManager so they ring and vibrate continuously even when KLU Time is closed or your phone is locked.
                   </p>
                 </div>
               </div>
@@ -608,39 +654,43 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
 
           <section className="rounded-2xl border border-[#e4e7f0] dark:border-[#262a47] bg-white dark:bg-[#171a2f] p-5">
             <h2 className="text-base font-semibold text-[#131629] dark:text-[#eef0fa]">
-              {todayIndex >= 0 ? `Today's alert plan (${DAY_NAMES[todayIndex]})` : 'Monday alert plan'}
+              {alertPlanHeading}
             </h2>
             <p className="mt-1 text-xs text-[#585e7a] dark:text-[#9ba1bf]">
               Reminders scheduled {settings.leadMinutes} min before each active session.
             </p>
             <ul className="mt-3 divide-y divide-[#eef0f6] dark:divide-[#232745]">
-              {targetSessions.map((session) => {
-                const triggerMin = session.startHour * 60 - settings.leadMinutes;
-                const passed = todayIndex >= 0 && currentMinutes >= session.startHour * 60;
-                return (
-                  <li
-                    key={session.id}
-                    className={`flex items-center justify-between gap-3 py-2.5 text-sm ${
-                      passed ? 'opacity-50' : ''
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <span className="block truncate font-medium text-[#131629] dark:text-[#eef0fa]">
-                        {getSessionTitle(session, subjects, customNames)}
+                {targetSessions.map((session) => {
+                  const triggerMin = session.startHour * 60 - settings.leadMinutes;
+                  const passed = todayIsWorking && currentMinutes >= session.startHour * 60;
+                  return (
+                    <li
+                      key={session.id}
+                      className={`flex items-center justify-between gap-3 py-2.5 text-sm ${
+                        passed ? 'opacity-50' : ''
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <span className="block truncate font-medium text-[#131629] dark:text-[#eef0fa]">
+                          {getSessionTitle(session, subjects, customNames)}
+                        </span>
+                        <span className="text-xs text-[#585e7a] dark:text-[#9ba1bf] tabular-nums">
+                          Class {formatHourWithPeriod(session.startHour, settings.use24h)}
+                          {session.room ? ` · Room ${session.room}` : ''}
+                        </span>
+                      </div>
+                      <span className="font-mono text-xs tabular-nums text-[#2f5ee0] dark:text-[#89abff] shrink-0">
+                        {formatMinutesAsClock(triggerMin, settings.use24h)}
                       </span>
-                      <span className="text-xs text-[#585e7a] dark:text-[#9ba1bf] tabular-nums">
-                        Class {formatHourWithPeriod(session.startHour, settings.use24h)}
-                        {session.room ? ` · Room ${session.room}` : ''}
-                      </span>
-                    </div>
-                    <span className="font-mono text-xs tabular-nums text-[#2f5ee0] dark:text-[#89abff] shrink-0">
-                      {formatMinutesAsClock(triggerMin, settings.use24h)}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+                    </li>
+                  );
+                })}
+              </ul>
           </section>
+
+          <p className="text-center text-xs font-mono tabular-nums text-[#585e7a] dark:text-[#9ba1bf] pt-1">
+            KLU Time v{CURRENT_VERSION_NAME}
+          </p>
         </div>
       </div>
     </div>

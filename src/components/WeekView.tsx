@@ -1,30 +1,54 @@
 import React from 'react';
-import { FlaskConical } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FlaskConical } from 'lucide-react';
 import {
   DAY_SHORT,
+  SATURDAY_DAY_INDEX,
+  SUNDAY_DAY_INDEX,
   formatHour,
   getScheduleHourRange,
   getSessionTitle,
+  isValidClassSession,
   type ClassSession,
   type SubjectInfo,
   type SubjectKey,
   type TimetableMeta,
+  type WorkingDaysConfig,
 } from '../data/timetable';
+import {
+  formatShortDateLabel,
+  getDisplayedWeekDates,
+  toLocalDateKey,
+  type SavedAcademicCalendar,
+} from '../lib/academicCalendar';
+import {
+  DEFAULT_DAY_ORDER_CONFIG,
+  resolveDayOrderForDate,
+  type DayOrderConfig,
+} from '../lib/dayOrder';
 
 interface WeekViewProps {
   now: Date;
   todayIndex: number;
+  weekOffset: number;
+  onChangeWeekOffset: (nextOffset: number) => void;
+  academicCalendars: SavedAcademicCalendar[];
+  workingDays: WorkingDaysConfig;
+  dayOrderConfig?: DayOrderConfig;
   meta: TimetableMeta;
   subjects: Record<SubjectKey, SubjectInfo>;
   schedule: ClassSession[][];
   use24h: boolean;
   customNames: Partial<Record<SubjectKey, string>>;
-  onOpenSession: (session: ClassSession) => void;
+  onOpenSession: (session: ClassSession, date: Date, dayOrderLabel?: string) => void;
 }
 
 export const WeekView: React.FC<WeekViewProps> = ({
   now,
   todayIndex,
+  weekOffset,
+  onChangeWeekOffset,
+  workingDays,
+  dayOrderConfig = DEFAULT_DAY_ORDER_CONFIG,
   meta,
   subjects,
   schedule,
@@ -33,31 +57,104 @@ export const WeekView: React.FC<WeekViewProps> = ({
   onOpenSession,
 }) => {
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
-  const { minHour, maxHour } = getScheduleHourRange(schedule);
+  const weekDates = getDisplayedWeekDates(now, weekOffset);
+  const dayOrderEnabled = dayOrderConfig.enabled;
+
+  const weekResolutions = weekDates.map((d) =>
+    dayOrderEnabled ? resolveDayOrderForDate(dayOrderConfig, toLocalDateKey(d)) : null
+  );
+
+  const visibleDayIndices = [
+    0,
+    1,
+    2,
+    3,
+    4,
+    ...(workingDays.saturdayWorking ||
+    (dayOrderEnabled &&
+      (dayOrderConfig.saturdayDefaultWorking || Boolean(weekResolutions[SATURDAY_DAY_INDEX]?.isWorkingDay)))
+      ? [SATURDAY_DAY_INDEX]
+      : []),
+    ...(workingDays.sundayWorking ||
+    (dayOrderEnabled &&
+      (dayOrderConfig.sundayDefaultWorking || Boolean(weekResolutions[SUNDAY_DAY_INDEX]?.isWorkingDay)))
+      ? [SUNDAY_DAY_INDEX]
+      : []),
+  ];
+
+  const getSessionsForColumn = (dayIdx: number): ClassSession[] => {
+    if (!dayOrderEnabled) return schedule[dayIdx] ?? [];
+    const res = weekResolutions[dayIdx];
+    if (!res || !res.isWorkingDay || res.timetableDayIndex === null) return [];
+    return schedule[res.timetableDayIndex] ?? [];
+  };
+
+  const visibleSchedule = visibleDayIndices.map((idx) => getSessionsForColumn(idx));
+  const { minHour, maxHour } = getScheduleHourRange(visibleSchedule);
   const hours = Array.from({ length: maxHour - minHour }, (_, i) => minHour + i);
+  const gridTemplateColumns = `76px repeat(${visibleDayIndices.length}, minmax(0, 1fr))`;
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#131629] dark:text-[#eef0fa]">
-          Weekly schedule
-        </h1>
-        <p className="mt-1 text-sm text-[#585e7a] dark:text-[#9ba1bf]">
-          Section {meta.sectionName}
-          {meta.yearLabel.trim() ? ` · ${meta.yearLabel.trim()}` : ''} · Monday to Friday,{' '}
-          {formatHour(minHour, use24h)} – {formatHour(maxHour, use24h)}. Select any slot for details.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#131629] dark:text-[#eef0fa]">
+              Weekly schedule
+            </h1>
+            <div className="inline-flex items-center gap-1 ml-1">
+              <button
+                type="button"
+                onClick={() => onChangeWeekOffset(weekOffset - 1)}
+                aria-label="Previous week"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#e4e7f0] dark:border-[#2a2f52] bg-white dark:bg-[#171a2f] text-[#585e7a] dark:text-[#9ba1bf] hover:text-[#131629] dark:hover:text-[#eef0fa] transition-colors"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeWeekOffset(weekOffset + 1)}
+                aria-label="Next week"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#e4e7f0] dark:border-[#2a2f52] bg-white dark:bg-[#171a2f] text-[#585e7a] dark:text-[#9ba1bf] hover:text-[#131629] dark:hover:text-[#eef0fa] transition-colors"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+              {weekOffset !== 0 && (
+                <button
+                  type="button"
+                  onClick={() => onChangeWeekOffset(0)}
+                  className="ml-1 text-xs font-medium text-[#2f5ee0] dark:text-[#89abff] hover:underline whitespace-nowrap"
+                >
+                  This week
+                </button>
+              )}
+            </div>
+          </div>
+          <p className="mt-1 text-sm text-[#585e7a] dark:text-[#9ba1bf]">
+            Section {meta.sectionName}
+            {meta.yearLabel.trim() ? ` · ${meta.yearLabel.trim()}` : ''} ·{' '}
+            {formatShortDateLabel(weekDates[visibleDayIndices[0]])} –{' '}
+            {formatShortDateLabel(weekDates[visibleDayIndices[visibleDayIndices.length - 1]])} ·{' '}
+            {formatHour(minHour, use24h)} – {formatHour(maxHour, use24h)}. Select any slot for details.
+          </p>
+        </div>
       </div>
 
       <div className="rounded-2xl border border-[#e4e7f0] dark:border-[#262a47] bg-white dark:bg-[#171a2f] overflow-hidden">
         <div className="overflow-x-auto">
-          <div className="min-w-[760px]">
-            <div className="grid grid-cols-[76px_repeat(5,1fr)] border-b border-[#e4e7f0] dark:border-[#262a47] bg-[#f8f9fd] dark:bg-[#14172b]">
+          <div className={visibleDayIndices.length > 5 ? 'min-w-[920px]' : 'min-w-[760px]'}>
+            <div
+              className="grid border-b border-[#e4e7f0] dark:border-[#262a47] bg-[#f8f9fd] dark:bg-[#14172b]"
+              style={{ gridTemplateColumns }}
+            >
               <div className="px-3 py-3 text-xs font-medium text-[#585e7a] dark:text-[#9ba1bf]">
                 Time
               </div>
-              {DAY_SHORT.map((day, idx) => {
-                const isToday = idx === todayIndex;
+              {visibleDayIndices.map((dayIdx) => {
+                const day = DAY_SHORT[dayIdx];
+                const isToday = weekOffset === 0 && dayIdx === todayIndex;
+                const dateLabel = formatShortDateLabel(weekDates[dayIdx]);
+                const res = weekResolutions[dayIdx];
                 return (
                   <div
                     key={day}
@@ -67,16 +164,39 @@ export const WeekView: React.FC<WeekViewProps> = ({
                         : 'text-[#131629] dark:text-[#eef0fa]'
                     }`}
                   >
-                    {day}
-                    {isToday ? ' · Today' : ''}
+                    <div>
+                      <span>{day}</span>
+                      <span className="ml-1.5 text-xs font-normal text-[#585e7a] dark:text-[#9ba1bf] tabular-nums">
+                        {dateLabel}
+                      </span>
+                      {isToday ? <span className="text-xs font-medium"> · Today</span> : null}
+                    </div>
+                    {dayOrderEnabled && res && (
+                      <div className="mt-0.5 text-[11px] font-medium">
+                        {res.isWorkingDay && res.dayOrder ? (
+                          <span className="text-[#2850be] dark:text-[#9cb7ff]">
+                            Day {res.dayOrder} · {res.timetableDayName?.slice(0, 3)} TT
+                          </span>
+                        ) : res.status === 'holiday' ? (
+                          <span className="text-[#a12a22] dark:text-[#f8b4ae] truncate block">
+                            {res.holidayName ?? 'Holiday'}
+                          </span>
+                        ) : (
+                          <span className="text-[#848aa6] dark:text-[#7880a3]">Off</span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
             </div>
 
             <div
-              className="grid grid-cols-[76px_repeat(5,1fr)] relative"
-              style={{ gridTemplateRows: `repeat(${hours.length}, 72px)` }}
+              className="grid relative"
+              style={{
+                gridTemplateColumns,
+                gridTemplateRows: `repeat(${hours.length}, 72px)`,
+              }}
             >
               {hours.map((hour, rIdx) => (
                 <div
@@ -89,35 +209,44 @@ export const WeekView: React.FC<WeekViewProps> = ({
               ))}
 
               {hours.map((hour, rIdx) =>
-                DAY_SHORT.map((_, dIdx) => (
+                visibleDayIndices.map((dayIdx, colIdx) => (
                   <div
-                    key={`cell-${dIdx}-${hour}`}
+                    key={`cell-${dayIdx}-${hour}`}
                     className={`border-l border-b border-[#eef0f6] dark:border-[#232745] ${
-                      dIdx === todayIndex ? 'bg-[#f4f7ff]/60 dark:bg-[#1a1f3d]/50' : ''
+                      weekOffset === 0 && dayIdx === todayIndex ? 'bg-[#f4f7ff]/60 dark:bg-[#1a1f3d]/50' : ''
                     }`}
-                    style={{ gridColumn: dIdx + 2, gridRow: rIdx + 1 }}
+                    style={{ gridColumn: colIdx + 2, gridRow: rIdx + 1 }}
                   />
                 ))
               )}
 
-              {schedule.map((daySessions, dIdx) =>
-                daySessions.map((session) => {
+              {visibleDayIndices.map((dayIdx, colIdx) => {
+                const colDate = weekDates[dayIdx];
+                const res = weekResolutions[dayIdx];
+                const colDayOrderLabel =
+                  dayOrderEnabled && res?.isWorkingDay && res.dayOrder
+                    ? `Day ${res.dayOrder} · ${res.timetableDayName} Timetable`
+                    : undefined;
+                const daySessions = getSessionsForColumn(dayIdx);
+                return daySessions.map((session) => {
+                  if (!isValidClassSession(session)) return null;
                   const subject = subjects[session.subjectKey];
                   if (!subject) return null;
                   const rowStart = session.startHour - minHour + 1;
                   const rowSpan = session.endHour - session.startHour;
                   const isNow =
-                    dIdx === todayIndex &&
+                    weekOffset === 0 &&
+                    dayIdx === todayIndex &&
                     currentMinutes >= session.startHour * 60 &&
                     currentMinutes < session.endHour * 60;
 
                   return (
                     <button
-                      key={session.id}
+                      key={`${dayIdx}-${session.id}`}
                       type="button"
-                      onClick={() => onOpenSession(session)}
+                      onClick={() => onOpenSession(session, colDate, colDayOrderLabel)}
                       style={{
-                        gridColumn: dIdx + 2,
+                        gridColumn: colIdx + 2,
                         gridRow: `${rowStart} / span ${rowSpan}`,
                       }}
                       className={`m-1.5 z-10 flex flex-col justify-between rounded-xl border p-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#2f5ee0] ${
@@ -155,8 +284,8 @@ export const WeekView: React.FC<WeekViewProps> = ({
                       </div>
                     </button>
                   );
-                })
-              )}
+                });
+              })}
             </div>
           </div>
         </div>

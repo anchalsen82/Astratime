@@ -78,7 +78,7 @@ class AlarmActivity : AppCompatActivity() {
     }
 
     private fun applyIntent(intent: Intent) {
-        titleText.text = intent.getStringExtra(AlarmService.EXTRA_TITLE) ?: "AstraTime Alarm"
+        titleText.text = intent.getStringExtra(AlarmService.EXTRA_TITLE) ?: "KLU Time Alarm"
         bodyText.text = intent.getStringExtra(AlarmService.EXTRA_BODY) ?: "Time for class"
         val duration = intent.getIntExtra(AlarmService.EXTRA_DURATION_SECONDS, 60).coerceAtLeast(60)
         countdownText.text = String.format("Ringing & vibrating · %d:%02d left", duration / 60, duration % 60)
