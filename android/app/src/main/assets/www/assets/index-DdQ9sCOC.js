@@ -15088,8 +15088,8 @@ var SubjectsView = ({ meta, subjects, schedule, settings, customNames, subjectNo
 	});
 };
 // src/lib/webAppUpdate.ts
-var CURRENT_BUILD_ID = "1.0.1-my08b5ld";
-var CURRENT_VERSION_NAME = "1.0.1";
+var CURRENT_BUILD_ID = "1.0.4-my0ah3r0";
+var CURRENT_VERSION_NAME = "1.0.4";
 var UPDATE_QUERY_PARAM = "_v";
 var JUST_UPDATED_SESSION_KEY = "klu-time-just-updated-build";
 var swRefreshDetected = false;
@@ -15367,7 +15367,7 @@ async function applyWebAppUpdate(targetBuildId, onProgress) {
 			error: describeFetchError(primaryAttempt.errorKind, primaryAttempt.status)
 		};
 	}
-	if (isRunningBuildVerified("1.0.1-my08b5ld", verified.buildId)) return {
+	if (isRunningBuildVerified("1.0.4-my0ah3r0", verified.buildId)) return {
 		ok: true,
 		alreadyLatest: true,
 		verifiedManifest: verified
@@ -15499,13 +15499,13 @@ async function triggerServiceWorkerUpdateCheck() {
 }
 // src/lib/appUpdate.ts
 var APP_PACKAGE_NAME = "com.astratime.app";
-var APP_VERSION_NAME = "1.0.1";
+var APP_VERSION_NAME = "1.0.4";
 var MAX_VERSION_CODE = 999999;
 var MAX_RELEASE_NOTES_LENGTH = 1500;
 var APP_UPDATE_CACHE_KEY = "24s20-app-update-config";
 var DEFAULT_APP_UPDATE_CONFIG = {
 	enabled: true,
-	latestVersionCode: 2,
+	latestVersionCode: 5,
 	latestVersionName: APP_VERSION_NAME,
 	downloadUrl: "",
 	releaseNotes: "",
@@ -15540,7 +15540,7 @@ function isValidHttpsDownloadUrl(rawUrl, allowEmpty = true) {
 }
 function sanitizeAppUpdateConfig(raw) {
 	if (!raw || typeof raw !== "object") return { ...DEFAULT_APP_UPDATE_CONFIG };
-	const parsedCode = typeof raw.latestVersionCode === "number" && Number.isFinite(raw.latestVersionCode) ? Math.round(raw.latestVersionCode) : 2;
+	const parsedCode = typeof raw.latestVersionCode === "number" && Number.isFinite(raw.latestVersionCode) ? Math.round(raw.latestVersionCode) : 5;
 	const latestVersionCode = Math.max(1, Math.min(MAX_VERSION_CODE, parsedCode));
 	const latestVersionName = typeof raw.latestVersionName === "string" && raw.latestVersionName.trim().length > 0 ? raw.latestVersionName.trim().slice(0, 40) : APP_VERSION_NAME;
 	const rawUrl = typeof raw.downloadUrl === "string" ? raw.downloadUrl.trim() : "";
@@ -15720,7 +15720,7 @@ function getNativeAppInfo() {
 	const fallback = {
 		isNative: false,
 		packageName: APP_PACKAGE_NAME,
-		versionCode: 2,
+		versionCode: 5,
 		versionName: APP_VERSION_NAME,
 		canInstallPackages: false,
 		hasCachedApk: false
@@ -15736,7 +15736,7 @@ function getNativeAppInfo() {
 		return {
 			isNative: true,
 			packageName: typeof parsed.packageName === "string" && parsed.packageName.trim() ? parsed.packageName.trim() : APP_PACKAGE_NAME,
-			versionCode: typeof parsed.versionCode === "number" && Number.isFinite(parsed.versionCode) ? Math.max(1, Math.round(parsed.versionCode)) : 2,
+			versionCode: typeof parsed.versionCode === "number" && Number.isFinite(parsed.versionCode) ? Math.max(1, Math.round(parsed.versionCode)) : 5,
 			versionName: typeof parsed.versionName === "string" && parsed.versionName.trim() ? parsed.versionName.trim() : APP_VERSION_NAME,
 			canInstallPackages: Boolean(parsed.canInstallPackages),
 			hasCachedApk: Boolean(parsed.hasCachedApk)
@@ -19482,7 +19482,7 @@ var WebUpdateModal = ({ latestManifest, isUpdating, progress = null, isOnline = 
 								" is available",
 								builtLabel ? ` · ${builtLabel}` : "",
 								".",
-								targetVersionLabel && targetVersionLabel !== "1.0.1" ? ` You are on v${CURRENT_VERSION_NAME}.` : "",
+								targetVersionLabel && targetVersionLabel !== "1.0.4" ? ` You are on v${CURRENT_VERSION_NAME}.` : "",
 								" ",
 								"Please update now to continue using the app. Your saved timetable, notes, and settings stay safe."
 							]
@@ -61466,7 +61466,7 @@ function normalizeInitialPending() {
 	const isNative = isNativeAndroid();
 	if (stored.kind === "web") {
 		if (isNative) return null;
-		if (stored.targetVersion !== "sw-pending-update" && isRunningBuildVerified("1.0.1-my08b5ld", stored.targetVersion)) {
+		if (stored.targetVersion !== "sw-pending-update" && isRunningBuildVerified("1.0.4-my0ah3r0", stored.targetVersion)) {
 			if (stored.status === "updating") {
 				const verifying = {
 					...stored,
@@ -61524,7 +61524,7 @@ function useMandatoryUpdate(options) {
 	const [showUpdateComplete, setShowUpdateComplete] = import_react.useState(false);
 	const [isCheckingBootVersion, setIsCheckingBootVersion] = import_react.useState(() => {
 		if (!pendingUpdate) return true;
-		if (!isNative && pendingUpdate.kind === "web" && pendingUpdate.status !== "updating" && pendingUpdate.targetVersion !== "sw-pending-update" && isRunningBuildVerified("1.0.1-my08b5ld", pendingUpdate.targetVersion)) return true;
+		if (!isNative && pendingUpdate.kind === "web" && pendingUpdate.status !== "updating" && pendingUpdate.targetVersion !== "sw-pending-update" && isRunningBuildVerified("1.0.4-my0ah3r0", pendingUpdate.targetVersion)) return true;
 		return false;
 	});
 	const pendingRef = import_react.useRef(pendingUpdate);
@@ -61558,7 +61558,7 @@ function useMandatoryUpdate(options) {
 		try {
 			const flagged = window.sessionStorage.getItem(JUST_UPDATED_SESSION_KEY);
 			if (!flagged) return false;
-			if (!verifiedBuildId || flagged === "latest" || flagged === verifiedBuildId || isRunningBuildVerified("1.0.1-my08b5ld", flagged)) {
+			if (!verifiedBuildId || flagged === "latest" || flagged === verifiedBuildId || isRunningBuildVerified("1.0.4-my0ah3r0", flagged)) {
 				window.sessionStorage.removeItem(JUST_UPDATED_SESSION_KEY);
 				return true;
 			}
@@ -61577,8 +61577,8 @@ function useMandatoryUpdate(options) {
 		if (isNative) return;
 		if (!manifest) return;
 		const latestPending = pendingRef.current;
-		if (isNewerWebBuild("1.0.1-my08b5ld", manifest.buildId)) {
-			if (manifest.source === "firestore" && manifest.builtAt && !isStrictlyNewerTimestamp(manifest.builtAt, "2026-12-23T14:29:26.929Z")) return;
+		if (isNewerWebBuild("1.0.4-my0ah3r0", manifest.buildId)) {
+			if (manifest.source === "firestore" && manifest.builtAt && !isStrictlyNewerTimestamp(manifest.builtAt, "2026-12-23T15:30:03.707Z")) return;
 			if (isSamePendingTarget(latestPending, "web", manifest.buildId)) {
 				if (latestPending && (latestPending.versionName !== manifest.versionName || latestPending.builtAt !== manifest.builtAt)) commitPending({
 					...latestPending,
@@ -61603,8 +61603,8 @@ function useMandatoryUpdate(options) {
 		}
 		if (isWebUpdatingRef.current || latestPending?.status === "updating") return;
 		if (verifiedFromBackend && latestPending?.kind === "web") {
-			const targetMatchesRunning = manifest.source === "api" || manifest.source === "manifest" || latestPending.targetVersion === "sw-pending-update" || isRunningBuildVerified("1.0.1-my08b5ld", latestPending.targetVersion);
-			const backendMatchesRunning = isRunningBuildVerified("1.0.1-my08b5ld", manifest.buildId) || false;
+			const targetMatchesRunning = manifest.source === "api" || manifest.source === "manifest" || latestPending.targetVersion === "sw-pending-update" || isRunningBuildVerified("1.0.4-my0ah3r0", latestPending.targetVersion);
+			const backendMatchesRunning = isRunningBuildVerified("1.0.4-my0ah3r0", manifest.buildId) || false;
 			if (targetMatchesRunning && backendMatchesRunning) {
 				commitPending(null);
 				setIsWebUpdating(false);
@@ -61621,19 +61621,19 @@ function useMandatoryUpdate(options) {
 	import_react.useEffect(() => {
 		if (!isCloudAdmin || isNative) return;
 		if (isPreviewOrLocalHost()) return;
-		if (syncedCloudBuildRef.current === "1.0.1-my08b5ld") return;
+		if (syncedCloudBuildRef.current === "1.0.4-my0ah3r0") return;
 		if (typeof navigator !== "undefined" && navigator.onLine === false) return;
 		const remote = latestCloudVersionRef.current;
-		if (remote && remote.buildId === "1.0.1-my08b5ld") {
+		if (remote && remote.buildId === "1.0.4-my0ah3r0") {
 			syncedCloudBuildRef.current = CURRENT_BUILD_ID;
 			return;
 		}
-		if (!(!remote || !remote.builtAt || isStrictlyNewerTimestamp("2026-12-23T14:29:26.929Z", remote.builtAt))) return;
+		if (!(!remote || !remote.builtAt || isStrictlyNewerTimestamp("2026-12-23T15:30:03.707Z", remote.builtAt))) return;
 		syncedCloudBuildRef.current = CURRENT_BUILD_ID;
 		publishLatestVersionToCloud({
 			buildId: CURRENT_BUILD_ID,
 			versionName: CURRENT_VERSION_NAME,
-			builtAt: "2026-12-23T14:29:26.929Z"
+			builtAt: "2026-12-23T15:30:03.707Z"
 		}).then((ok) => {
 			if (!ok) syncedCloudBuildRef.current = null;
 		});
@@ -61713,7 +61713,7 @@ function useMandatoryUpdate(options) {
 							return;
 						}
 					} else if (!isNative && hydrated.kind === "web") {
-						if (hydrated.targetVersion !== "sw-pending-update" && isRunningBuildVerified("1.0.1-my08b5ld", hydrated.targetVersion)) {
+						if (hydrated.targetVersion !== "sw-pending-update" && isRunningBuildVerified("1.0.4-my0ah3r0", hydrated.targetVersion)) {
 							if (hydrated.status === "updating") commitPending({
 								...hydrated,
 								status: "pending",
@@ -61956,7 +61956,7 @@ function useMandatoryUpdate(options) {
 		setServerBypassedForSession(true);
 	}, [webUpdateServerUnavailable]);
 	const shouldShowNativeUpdateModal = isNative && (isUpdateAvailable(installedAppVersion, appUpdateConfig) || pendingUpdate?.kind === "native" && pendingUpdate.targetVersionCode !== void 0 && installedAppVersion.versionCode < pendingUpdate.targetVersionCode);
-	const shouldShowWebUpdateModal = !isNative && !serverBypassedForSession && (isWebUpdating || pendingUpdate?.kind === "web" && (pendingUpdate.status === "updating" || pendingUpdate.targetVersion === "sw-pending-update" || !isRunningBuildVerified("1.0.1-my08b5ld", pendingUpdate.targetVersion)));
+	const shouldShowWebUpdateModal = !isNative && !serverBypassedForSession && (isWebUpdating || pendingUpdate?.kind === "web" && (pendingUpdate.status === "updating" || pendingUpdate.targetVersion === "sw-pending-update" || !isRunningBuildVerified("1.0.4-my0ah3r0", pendingUpdate.targetVersion)));
 	const isMandatoryUpdateBlocking = Boolean(shouldShowNativeUpdateModal || shouldShowWebUpdateModal);
 	import_react.useEffect(() => {
 		setNativeUpdateLock(isMandatoryUpdateBlocking || isCheckingBootVersion);
@@ -62987,7 +62987,7 @@ function App() {
 					})
 				}),
 				/* @__PURE__ */ import_jsx_runtime.jsxs("main", {
-					className: "flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-12",
+					className: "flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-6 md:pb-10",
 					children: [
 						!isOnline && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 							role: "status",
@@ -63106,20 +63106,24 @@ function App() {
 					]
 				}),
 				/* @__PURE__ */ import_jsx_runtime.jsx("footer", {
-					className: "hidden md:block border-t border-[#e4e7f0] dark:border-[#232745]",
+					className: "border-t border-[#d8dde6] dark:border-[#232745] bg-white dark:bg-[#14172b] mb-[calc(3.5rem+env(safe-area-inset-bottom))] md:mb-0",
 					children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-						className: "max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between text-xs text-[#585e7a] dark:text-[#9ba1bf]",
-						children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", { children: meta.appName?.trim() ? appTitle : [
-							meta.sectionName,
-							meta.yearLabel.trim(),
-							"Timetable"
-						].filter(Boolean).join(" ") }), /* @__PURE__ */ import_jsx_runtime.jsxs("span", { children: [
-							offlineReady ? "Cached for offline use" : "Works locally in your browser",
-							" · Default reminder ",
-							settings.leadMinutes,
-							" min before class · v",
-							CURRENT_VERSION_NAME
-						] })]
+						className: "max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex flex-row items-center justify-between gap-2",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+							className: "text-[9.5px] min-[380px]:text-[10.5px] sm:text-sm font-bold text-[#333333] dark:text-[#e6e9f5] leading-none whitespace-nowrap tracking-[-0.01em] sm:tracking-normal",
+							children: [
+								"© 2026 KLU TimeTable. Designed & Developed by",
+								" ",
+								/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+									className: "text-[#2b82b8] dark:text-[#6cb8f0]",
+									children: "Anchal Singh"
+								}),
+								"."
+							]
+						}), /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
+							className: "text-[9.5px] min-[380px]:text-[10.5px] sm:text-xs font-mono tabular-nums text-[#585e7a] dark:text-[#9ba1bf] leading-none whitespace-nowrap shrink-0",
+							children: ["v", CURRENT_VERSION_NAME]
+						})]
 					})
 				}),
 				/* @__PURE__ */ import_jsx_runtime.jsx("nav", {

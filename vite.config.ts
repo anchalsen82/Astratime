@@ -1,8 +1,9 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import type { ServerResponse } from 'http';
 import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, type ViteDevServer} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 interface VersionMeta {
@@ -12,7 +13,60 @@ interface VersionMeta {
   versionCode: number;
 }
 
-function readOrBumpAppVersion(isBuild: boolean): { versionName: string; versionCode: number } {
+function parseSemver(raw: string | undefined | null): { major: number; minor: number; patch: number } | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const cleaned = raw.trim().replace(/^v/i, '');
+  const match = cleaned.match(/^(\d+)\.(\d+)\.(\d+)$/);
+  if (!match) return null;
+  return {
+    major: Math.max(0, Number(match[1])),
+    minor: Math.max(0, Number(match[2])),
+    patch: Math.max(0, Number(match[3])),
+  };
+}
+
+function compareSemver(
+  a: { major: number; minor: number; patch: number },
+  b: { major: number; minor: number; patch: number }
+): number {
+  if (a.major !== b.major) return a.major - b.major;
+  if (a.minor !== b.minor) return a.minor - b.minor;
+  return a.patch - b.patch;
+}
+
+async function fetchCloudPublishedSemver(): Promise<{ major: number; minor: number; patch: number } | null> {
+  const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
+  if (!fs.existsSync(cfgPath)) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as {
+      projectId?: string;
+      firestoreDatabaseId?: string;
+      apiKey?: string;
+    };
+    if (!cfg.projectId || !cfg.firestoreDatabaseId || !cfg.apiKey) return null;
+    const url =
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(cfg.projectId)}` +
+      `/databases/${encodeURIComponent(cfg.firestoreDatabaseId)}` +
+      `/documents/settings/publishedVersion?key=${encodeURIComponent(cfg.apiKey)}`;
+    const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+    if (!res.ok) return null;
+    const doc = (await res.json()) as {
+      fields?: { versionName?: { stringValue?: string } };
+    };
+    return parseSemver(doc.fields?.versionName?.stringValue);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readOrBumpAppVersion(
+  isBuild: boolean
+): Promise<{ versionName: string; versionCode: number }> {
   const metaPath = path.resolve(__dirname, 'version.meta.json');
   const fallback: VersionMeta = { major: 1, minor: 0, patch: 0, versionCode: 1 };
   let meta: VersionMeta = { ...fallback };
@@ -36,6 +90,18 @@ function readOrBumpAppVersion(isBuild: boolean): { versionName: string; versionC
     }
   } catch {
     meta = { ...fallback };
+  }
+
+  // Always compare against the live centralized version in Firestore so container
+  // resets can never rewind the version back to 1.0.0 / 1.0.1.
+  const cloudSemver = await fetchCloudPublishedSemver();
+  if (cloudSemver && compareSemver(cloudSemver, meta) > 0) {
+    const inferredCloudCode =
+      cloudSemver.major === 1 && cloudSemver.minor === 0 ? cloudSemver.patch + 1 : meta.versionCode;
+    meta = {
+      ...cloudSemver,
+      versionCode: Math.max(meta.versionCode, inferredCloudCode),
+    };
   }
 
   if (isBuild) {
@@ -73,9 +139,9 @@ function readOrBumpAppVersion(isBuild: boolean): { versionName: string; versionC
   return { versionName, versionCode: meta.versionCode };
 }
 
-export default defineConfig(({ command }) => {
+export default defineConfig(async ({ command }) => {
   const isBuild = command === 'build';
-  const { versionName, versionCode } = readOrBumpAppVersion(isBuild);
+  const { versionName, versionCode } = await readOrBumpAppVersion(isBuild);
   const buildTime = isBuild ? new Date().toISOString() : '';
   const buildId = isBuild ? `${versionName}-${Date.now().toString(36)}` : 'dev';
   const versionPayload = JSON.stringify(
@@ -101,8 +167,8 @@ export default defineConfig(({ command }) => {
       tailwindcss(),
       {
         name: 'klu-version-manifest',
-        configureServer(server) {
-          server.middlewares.use('/version.json', (_req, res) => {
+        configureServer(server: ViteDevServer) {
+          server.middlewares.use('/version.json', (_req: unknown, res: ServerResponse) => {
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
             res.setHeader('Pragma', 'no-cache');

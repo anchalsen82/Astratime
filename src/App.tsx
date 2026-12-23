@@ -1272,7 +1272,7 @@ export default function App() {
       )}
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-12">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-6 md:pb-10">
         {!isOnline && (
           <div
             role="status"
@@ -1408,17 +1408,15 @@ export default function App() {
           ))}
       </main>
 
-      {/* Quiet Desktop Footer */}
-      <footer className="hidden md:block border-t border-[#e4e7f0] dark:border-[#232745]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between text-xs text-[#585e7a] dark:text-[#9ba1bf]">
-          <span>
-            {meta.appName?.trim()
-              ? appTitle
-              : [meta.sectionName, meta.yearLabel.trim(), 'Timetable'].filter(Boolean).join(' ')}
-          </span>
-          <span>
-            {offlineReady ? 'Cached for offline use' : 'Works locally in your browser'} · Default
-            reminder {settings.leadMinutes} min before class · v{CURRENT_VERSION_NAME}
+      {/* Footer Credit */}
+      <footer className="border-t border-[#d8dde6] dark:border-[#232745] bg-white dark:bg-[#14172b] mb-[calc(3.5rem+env(safe-area-inset-bottom))] md:mb-0">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex flex-row items-center justify-between gap-2">
+          <p className="text-[9.5px] min-[380px]:text-[10.5px] sm:text-sm font-bold text-[#333333] dark:text-[#e6e9f5] leading-none whitespace-nowrap tracking-[-0.01em] sm:tracking-normal">
+            © 2026 KLU TimeTable. Designed &amp; Developed by{' '}
+            <span className="text-[#2b82b8] dark:text-[#6cb8f0]">Anchal Singh</span>.
+          </p>
+          <span className="text-[9.5px] min-[380px]:text-[10.5px] sm:text-xs font-mono tabular-nums text-[#585e7a] dark:text-[#9ba1bf] leading-none whitespace-nowrap shrink-0">
+            v{CURRENT_VERSION_NAME}
           </span>
         </div>
       </footer>
