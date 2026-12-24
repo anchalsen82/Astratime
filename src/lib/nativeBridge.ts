@@ -74,14 +74,21 @@ interface AstraTimeNativeInterface {
   ): void;
   getAppInfo?(): string;
   startAppUpdate?(downloadUrl: string, targetVersionCode: number): void;
+  openExternalUrl?(url: string): void;
   requestInstallUnknownAppsPermission?(): void;
   setUpdateLock?(locked: boolean): void;
+  saveRequiredVersion?(versionName: string, versionCode: number): void;
+  getRequiredVersion?(): string;
+  clearRequiredVersionIfInstalled?(): boolean;
+  reportRunningWebVersion?(versionName: string, buildId: string): void;
+  clearWebCache?(): void;
 }
 
 declare global {
   interface Window {
     AstraTimeNative?: AstraTimeNativeInterface;
     __kluUpdateProgress?: (payload: string | NativeUpdateProgressEvent) => void;
+    __kluNativeVersionLock?: (payload: string) => void;
   }
 }
 
@@ -282,6 +289,16 @@ export function getNativeAppInfo(): InstalledAppVersion {
     const raw = window.AstraTimeNative?.getAppInfo?.();
     if (!raw) return { ...fallback, isNative: true };
     const parsed = JSON.parse(raw) as Partial<InstalledAppVersion>;
+    const requiredVersionName =
+      typeof parsed.requiredVersionName === 'string' && parsed.requiredVersionName.trim()
+        ? parsed.requiredVersionName.trim()
+        : undefined;
+    const requiredVersionCode =
+      typeof parsed.requiredVersionCode === 'number' &&
+      Number.isFinite(parsed.requiredVersionCode) &&
+      parsed.requiredVersionCode > 0
+        ? Math.round(parsed.requiredVersionCode)
+        : undefined;
     return {
       isNative: true,
       packageName:
@@ -298,6 +315,8 @@ export function getNativeAppInfo(): InstalledAppVersion {
           : APP_VERSION_NAME,
       canInstallPackages: Boolean(parsed.canInstallPackages),
       hasCachedApk: Boolean(parsed.hasCachedApk),
+      ...(requiredVersionName ? { requiredVersionName } : {}),
+      ...(requiredVersionCode ? { requiredVersionCode } : {}),
     };
   } catch {
     return { ...fallback, isNative: true };
@@ -308,6 +327,16 @@ export function startNativeAppUpdate(downloadUrl: string, targetVersionCode: num
   if (!isNativeAndroid() || !window.AstraTimeNative?.startAppUpdate) return false;
   try {
     window.AstraTimeNative.startAppUpdate(downloadUrl, Math.round(targetVersionCode));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function openNativeExternalUrl(url: string): boolean {
+  if (!isNativeAndroid() || !window.AstraTimeNative?.openExternalUrl) return false;
+  try {
+    window.AstraTimeNative.openExternalUrl(url);
     return true;
   } catch {
     return false;
@@ -328,6 +357,54 @@ export function setNativeUpdateLock(locked: boolean): void {
     window.AstraTimeNative?.setUpdateLock?.(Boolean(locked));
   } catch {
     // ignore
+  }
+}
+
+export function saveNativeRequiredVersion(versionName: string, versionCode = 0): void {
+  if (!isNativeAndroid()) return;
+  try {
+    window.AstraTimeNative?.saveRequiredVersion?.(versionName, Math.max(0, Math.round(versionCode)));
+  } catch {
+    // ignore
+  }
+}
+
+export function getNativeRequiredVersion(): {
+  versionName: string;
+  versionCode: number;
+  buildId: string;
+  builtAt: string;
+} | null {
+  if (!isNativeAndroid()) return null;
+  try {
+    const raw = window.AstraTimeNative?.getRequiredVersion?.();
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      versionName?: string;
+      versionCode?: number;
+      buildId?: string;
+      builtAt?: string;
+    };
+    const versionName = typeof parsed.versionName === 'string' ? parsed.versionName.trim() : '';
+    const versionCode =
+      typeof parsed.versionCode === 'number' && Number.isFinite(parsed.versionCode)
+        ? Math.max(0, Math.round(parsed.versionCode))
+        : 0;
+    const buildId = typeof parsed.buildId === 'string' ? parsed.buildId.trim() : '';
+    const builtAt = typeof parsed.builtAt === 'string' ? parsed.builtAt.trim() : '';
+    if (!versionName && versionCode <= 0 && !buildId) return null;
+    return { versionName, versionCode, buildId, builtAt };
+  } catch {
+    return null;
+  }
+}
+
+export function clearNativeRequiredVersionIfInstalled(): boolean {
+  if (!isNativeAndroid()) return false;
+  try {
+    return Boolean(window.AstraTimeNative?.clearRequiredVersionIfInstalled?.());
+  } catch {
+    return false;
   }
 }
 
@@ -359,4 +436,60 @@ export function subscribeNativeUpdateProgress(
       delete window.__kluUpdateProgress;
     }
   };
+}
+
+export function subscribeNativeVersionLock(
+  listener: (required: {
+    versionName: string;
+    versionCode: number;
+    buildId: string;
+    builtAt: string;
+  }) => void
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = (payload: string) => {
+    try {
+      const parsed = JSON.parse(payload) as {
+        versionName?: string;
+        versionCode?: number;
+        buildId?: string;
+        builtAt?: string;
+      };
+      const versionName = typeof parsed.versionName === 'string' ? parsed.versionName.trim() : '';
+      const versionCode =
+        typeof parsed.versionCode === 'number' && Number.isFinite(parsed.versionCode)
+          ? Math.max(0, Math.round(parsed.versionCode))
+          : 0;
+      const buildId = typeof parsed.buildId === 'string' ? parsed.buildId.trim() : '';
+      const builtAt = typeof parsed.builtAt === 'string' ? parsed.builtAt.trim() : '';
+      if (!versionName && versionCode <= 0 && !buildId) return;
+      listener({ versionName, versionCode, buildId, builtAt });
+    } catch {
+      // ignore malformed bridge event
+    }
+  };
+  window.__kluNativeVersionLock = handler;
+  return () => {
+    if (window.__kluNativeVersionLock === handler) {
+      delete window.__kluNativeVersionLock;
+    }
+  };
+}
+
+export function reportNativeRunningWebVersion(versionName: string, buildId: string): void {
+  if (!isNativeAndroid()) return;
+  try {
+    window.AstraTimeNative?.reportRunningWebVersion?.(versionName, buildId);
+  } catch {
+    // ignore
+  }
+}
+
+export function clearNativeWebCache(): void {
+  if (!isNativeAndroid()) return;
+  try {
+    window.AstraTimeNative?.clearWebCache?.();
+  } catch {
+    // ignore
+  }
 }

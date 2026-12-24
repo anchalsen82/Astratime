@@ -23,6 +23,21 @@
     <script>
       (function () {
         try {
+          var locked = false;
+          if (localStorage.getItem('klu-time-pending-update-v1')) locked = true;
+          if (localStorage.getItem('klu-time-required-version-v1')) locked = true;
+          if (document.cookie && document.cookie.indexOf('klu_req_ver=') !== -1) locked = true;
+          if (window.AstraTimeNative && window.AstraTimeNative.getRequiredVersion) {
+            var nr = JSON.parse(window.AstraTimeNative.getRequiredVersion() || '{}');
+            if ((nr.versionName && nr.versionName.length > 0) || (nr.versionCode && nr.versionCode > 0) || (nr.buildId && nr.buildId.length > 0)) {
+              locked = true;
+            }
+          }
+          if (locked) {
+            document.documentElement.dataset.updateLocked = 'true';
+            document.documentElement.style.backgroundColor = '#40287d';
+            return;
+          }
           var saved = localStorage.getItem('24s20-theme') || 'system';
           var isDark = saved === 'dark' || (saved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           if (isDark) document.documentElement.classList.add('dark');

@@ -29,6 +29,8 @@ export interface InstalledAppVersion {
   versionName: string;
   canInstallPackages: boolean;
   hasCachedApk: boolean;
+  requiredVersionName?: string;
+  requiredVersionCode?: number;
 }
 
 export const DEFAULT_APP_UPDATE_CONFIG: AppUpdateConfig = {
@@ -140,6 +142,30 @@ export function compareVersionNames(current: string, latest: string): number {
   return 0;
 }
 
+/** Returns true when URL points directly to a binary .apk file that can be streamed in-app. */
+export function isDirectApkUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!isValidHttpsDownloadUrl(trimmed, false)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    // WhatsApp, Drive, Dropbox, GitHub release web pages must open externally
+    if (
+      host === 'wa.me' ||
+      host.endsWith('.whatsapp.com') ||
+      host === 'whatsapp.com' ||
+      host === 'drive.google.com' ||
+      host === 'docs.google.com' ||
+      host === 'mega.nz'
+    ) {
+      return false;
+    }
+    return parsed.pathname.toLowerCase().endsWith('.apk');
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Determines whether a newer APK release is available for the currently installed version.
  * Uses Android versionCode as the authoritative signal so installed updates never re-trigger.
@@ -158,6 +184,19 @@ export function isUpdateAvailable(
     return true;
   }
   return false;
+}
+
+/**
+ * Checks whether the centralized published web version (Firestore /settings/publishedVersion)
+ * is strictly newer than the installed Android APK's versionName.
+ */
+export function isPublishedVersionNewer(
+  installedVersionName: string,
+  publishedVersionName: string
+): boolean {
+  const cleanRemote = publishedVersionName.trim();
+  if (!cleanRemote || cleanRemote.toLowerCase() === 'latest') return false;
+  return compareVersionNames(installedVersionName, cleanRemote) < 0;
 }
 
 export function loadCachedAppUpdateConfig(): AppUpdateConfig {

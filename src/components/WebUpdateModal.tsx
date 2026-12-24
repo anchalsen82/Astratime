@@ -1,6 +1,5 @@
 import React from 'react';
 import { AlertCircle, Loader2, RotateCcw, WifiOff } from 'lucide-react';
-import { UpdateCompleteScreen } from './UpdateCompleteScreen';
 import {
   CURRENT_VERSION_NAME,
   type WebUpdateProgress,
@@ -12,10 +11,8 @@ interface WebUpdateModalProps {
   isUpdating: boolean;
   progress?: WebUpdateProgress | null;
   isOnline?: boolean;
-  serverUnavailable?: boolean;
   errorMessage: string | null;
   onUpdateNow: () => void;
-  onContinueWithoutServer?: () => void;
 }
 
 function formatDownloadSize(bytes: number): string {
@@ -30,10 +27,8 @@ export const WebUpdateModal: React.FC<WebUpdateModalProps> = ({
   isUpdating,
   progress = null,
   isOnline = true,
-  serverUnavailable = false,
   errorMessage,
   onUpdateNow,
-  onContinueWithoutServer,
 }) => {
   const builtLabel = (() => {
     if (!latestManifest?.builtAt) return '';
@@ -60,16 +55,13 @@ export const WebUpdateModal: React.FC<WebUpdateModalProps> = ({
       ? latestManifest.versionName.trim().replace(/^v/i, '')
       : '';
 
-  if (isUpdating && (progress?.stage === 'reloading' || pct >= 100)) {
-    return <UpdateCompleteScreen versionName={targetVersionLabel} />;
-  }
-
   const buttonLabel = (() => {
     if (isUpdating) {
       if (progress?.stage === 'downloading') {
         return pct > 0 ? `Downloading… ${pct}%` : 'Downloading…';
       }
       if (progress?.stage === 'installing') return 'Installing…';
+      if (progress?.stage === 'reloading') return 'Restarting…';
       return 'Downloading…';
     }
     if (hasError || showOffline) return 'Retry Update';
@@ -102,12 +94,12 @@ export const WebUpdateModal: React.FC<WebUpdateModalProps> = ({
           </div>
         </div>
 
-        {/* Left-aligned bold headline, description, download progress, and single mandatory action */}
+        {/* Left-aligned bold headline, description, download progress, and single compulsory action */}
         <div className="space-y-6">
           <div className="space-y-4">
             <h1
               id="web-update-title"
-              className="font-display text-[2.75rem] sm:text-5xl font-extrabold tracking-tight leading-[1.05] text-white"
+              className="font-display text-[2.5rem] sm:text-5xl font-extrabold tracking-tight leading-[1.06] text-white"
             >
               <span className="block">New</span>
               <span className="block">Update</span>
@@ -119,12 +111,12 @@ export const WebUpdateModal: React.FC<WebUpdateModalProps> = ({
               className="text-[15px] leading-relaxed text-[#dfd5f7]"
             >
               A newer version of KLU Time
-              {targetVersionLabel ? ` (v${targetVersionLabel})` : ''} is available
+              {targetVersionLabel ? ` (v${targetVersionLabel})` : ''} has been published
               {builtLabel ? ` · ${builtLabel}` : ''}.
               {targetVersionLabel && targetVersionLabel !== CURRENT_VERSION_NAME
-                ? ` You are on v${CURRENT_VERSION_NAME}.`
+                ? ` You are currently on v${CURRENT_VERSION_NAME}.`
                 : ''}{' '}
-              Please update now to continue using the app. Your saved timetable, notes, and settings stay safe.
+              You must update to continue using KLU Time. Your saved timetable, notes, and settings stay safe.
             </p>
           </div>
 
@@ -172,7 +164,7 @@ export const WebUpdateModal: React.FC<WebUpdateModalProps> = ({
             >
               <WifiOff className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span className="font-medium">
-                You&apos;re offline. Connect to Wi-Fi or mobile data to download the required update. This update stays pending until installed.
+                You&apos;re offline. Connect to Wi-Fi or mobile data to install the required update. Access stays locked until updated.
               </span>
             </div>
           )}
@@ -187,7 +179,8 @@ export const WebUpdateModal: React.FC<WebUpdateModalProps> = ({
             </div>
           )}
 
-          <div className="pt-2 space-y-3">
+          {/* Compulsory Action Only — No Later / Skip / Cancel / Close */}
+          <div className="pt-2">
             <button
               type="button"
               autoFocus
@@ -202,16 +195,6 @@ export const WebUpdateModal: React.FC<WebUpdateModalProps> = ({
               ) : null}
               <span>{buttonLabel}</span>
             </button>
-
-            {serverUnavailable && !isUpdating && onContinueWithoutServer && (
-              <button
-                type="button"
-                onClick={onContinueWithoutServer}
-                className="w-full rounded-xl py-2.5 text-sm font-medium text-[#e6ddff] hover:text-white transition-colors min-h-[44px]"
-              >
-                Continue with Saved App
-              </button>
-            )}
           </div>
         </div>
       </div>

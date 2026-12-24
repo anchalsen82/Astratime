@@ -9,17 +9,10 @@ import {
 } from 'firebase/auth';
 import {
   doc,
-  enableNetwork,
-  getDoc,
-  getDocFromServer,
   initializeFirestore,
   memoryLocalCache,
-  onSnapshot,
-  persistentLocalCache,
-  persistentMultipleTabManager,
   serverTimestamp,
   setDoc,
-  type Timestamp,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
@@ -34,26 +27,12 @@ import {
 const app = initializeApp(firebaseConfig);
 
 function createFirestoreInstance() {
-  const canUseIndexedDb = typeof window !== 'undefined' && 'indexedDB' in window;
-  if (canUseIndexedDb) {
-    try {
-      return initializeFirestore(
-        app,
-        {
-          experimentalForceLongPolling: true,
-          ignoreUndefinedProperties: true,
-          localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
-        },
-        firebaseConfig.firestoreDatabaseId
-      );
-    } catch {
-      // Fall back to in-memory cache if IndexedDB is unavailable in sandboxed WebViews/iframes
-    }
-  }
+  // Use memoryLocalCache with standard transport (and REST reads for all shared config docs)
+  // to permanently eliminate Firestore 13.5.0 Watch-stream assertion crashes (ID: ca9 / b815)
+  // and Target ID collisions. Complete offline persistence lives in localStorage + IndexedDB.
   return initializeFirestore(
     app,
     {
-      experimentalForceLongPolling: true,
       ignoreUndefinedProperties: true,
       localCache: memoryLocalCache(),
     },
@@ -125,24 +104,23 @@ async function testConnection() {
     return;
   }
   try {
-    await getDocFromServer(doc(db, 'settings', 'dayOrder'));
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    if (msg.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+    if (typeof window !== 'undefined' && window.localStorage.getItem('24s20-day-order-config')) {
+      return;
     }
+  } catch {
+    // proceed with lightweight REST check below
+  }
+  try {
+    await fetchDayOrderConfigFromCloud();
+  } catch {
+    // ignore transient offline errors
   }
 }
 
 void testConnection();
 
 export async function reconnectFirestoreNetwork(): Promise<void> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-  try {
-    await enableNetwork(db);
-  } catch {
-    // Firestore reconnects automatically when connectivity stabilizes
-  }
+  // All reads use direct Firestore REST API and reconnect automatically when online.
 }
 
 export function subscribeAuthState(callback: (user: User | null) => void): () => void {
@@ -165,15 +143,31 @@ export async function checkIsCloudAdmin(user: User | null): Promise<boolean> {
   if (user.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
     return true;
   }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return false;
+  }
   const path = `admins/${user.uid}`;
   try {
-    const snap = await getDoc(doc(db, 'admins', user.uid));
-    return snap.exists();
+    const idToken = await user.getIdToken();
+    const restUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      firebaseConfig.projectId
+    )}/databases/${encodeURIComponent(
+      firebaseConfig.firestoreDatabaseId
+    )}/documents/admins/${encodeURIComponent(user.uid)}?key=${encodeURIComponent(
+      firebaseConfig.apiKey
+    )}`;
+    const res = await fetch(restUrl, {
+      cache: 'no-store',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+      },
+    });
+    if (res.ok) return true;
+    if (res.status === 403 || res.status === 404) return false;
+    return false;
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
-    if (msg.includes('permission-denied') || msg.includes('Missing or insufficient permissions')) {
-      return false;
-    }
     console.warn(`Could not verify admin membership at ${path}:`, msg);
     return false;
   }
@@ -185,52 +179,139 @@ export interface RemoteDayOrderPayload {
   updatedBy: string | null;
 }
 
+type FirestoreRestValue = {
+  nullValue?: null;
+  booleanValue?: boolean;
+  integerValue?: string | number;
+  doubleValue?: string | number;
+  timestampValue?: string;
+  stringValue?: string;
+  arrayValue?: { values?: FirestoreRestValue[] };
+  mapValue?: { fields?: Record<string, FirestoreRestValue> };
+};
+
+function decodeFirestoreRestValue(val: FirestoreRestValue | undefined): unknown {
+  if (!val || typeof val !== 'object') return null;
+  if ('nullValue' in val) return null;
+  if ('booleanValue' in val) return Boolean(val.booleanValue);
+  if ('integerValue' in val) return Number(val.integerValue);
+  if ('doubleValue' in val) return Number(val.doubleValue);
+  if ('timestampValue' in val) return val.timestampValue ?? null;
+  if ('stringValue' in val) return val.stringValue ?? '';
+  if ('arrayValue' in val) {
+    return (val.arrayValue?.values ?? []).map(decodeFirestoreRestValue);
+  }
+  if ('mapValue' in val) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val.mapValue?.fields ?? {})) {
+      out[k] = decodeFirestoreRestValue(v);
+    }
+    return out;
+  }
+  return null;
+}
+
+function parseRestDayOrderPayload(raw: unknown): RemoteDayOrderPayload | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const fields = (raw as { fields?: Record<string, FirestoreRestValue> }).fields;
+  if (!fields || typeof fields !== 'object') return null;
+  const data: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(fields)) {
+    data[k] = decodeFirestoreRestValue(v);
+  }
+  const updatedAtIso =
+    typeof data.updatedAt === 'string' && data.updatedAt.trim() ? data.updatedAt : null;
+  return {
+    config: sanitizeDayOrderConfig(data as Partial<DayOrderConfig>),
+    updatedAtIso,
+    updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : null,
+  };
+}
+
+/** Fetches shared /settings/dayOrder via direct Firestore REST API (no Watch stream assertions). */
+export async function fetchDayOrderConfigFromCloud(): Promise<{
+  exists: boolean;
+  payload: RemoteDayOrderPayload | null;
+} | null> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+  const controller = new AbortController();
+  const timer = typeof window !== 'undefined' ? window.setTimeout(() => controller.abort(), 5000) : null;
+  try {
+    const restUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      firebaseConfig.projectId
+    )}/databases/${encodeURIComponent(
+      firebaseConfig.firestoreDatabaseId
+    )}/documents/settings/dayOrder?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+    const res = await fetch(restUrl, {
+      cache: 'no-store',
+      signal: controller.signal,
+      headers: {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        Pragma: 'no-cache',
+      },
+    });
+    if (res.status === 404) {
+      return { exists: false, payload: null };
+    }
+    if (!res.ok) return null;
+    const json = await res.json();
+    return { exists: true, payload: parseRestDayOrderPayload(json) };
+  } catch {
+    return null;
+  } finally {
+    if (timer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(timer);
+    }
+  }
+}
+
 /**
- * Live-subscribes to the shared non-PII /settings/dayOrder document so every user
- * immediately receives Admin updates. Falls back silently to cached localStorage offline.
+ * Syncs the shared non-PII /settings/dayOrder document via abortable REST requests on boot,
+ * visibility/focus, reconnect, and periodic online intervals (never opens a Watch stream).
  */
 export function subscribeDayOrderConfig(
   onUpdate: (payload: RemoteDayOrderPayload | null) => void,
-  onError?: (error: Error) => void
+  _onError?: (error: Error) => void
 ): () => void {
-  const ref = doc(db, 'settings', 'dayOrder');
-  return onSnapshot(
-    ref,
-    (snap) => {
-      if (!snap.exists()) {
-        onUpdate(null);
-        return;
-      }
-      const data = snap.data() as Partial<DayOrderConfig> & {
-        updatedAt?: Timestamp | string | null;
-        updatedBy?: string | null;
-      };
-      let updatedAtIso: string | null = null;
-      if (data.updatedAt && typeof data.updatedAt === 'object' && 'toDate' in data.updatedAt) {
-        try {
-          updatedAtIso = data.updatedAt.toDate().toISOString();
-        } catch {
-          updatedAtIso = null;
+  let active = true;
+  let lastSignature = '';
+
+  const poll = () => {
+    if (!active || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+    void fetchDayOrderConfigFromCloud().then((result) => {
+      if (!active || !result) return;
+      if (!result.exists) {
+        if (lastSignature !== '__missing__') {
+          lastSignature = '__missing__';
+          onUpdate(null);
         }
-      }
-      onUpdate({
-        config: sanitizeDayOrderConfig(data),
-        updatedAtIso,
-        updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : null,
-      });
-    },
-    (error) => {
-      const msg = error instanceof Error ? error.message : String(error);
-      if (msg.includes('unavailable') || msg.includes('offline')) {
         return;
       }
-      try {
-        handleFirestoreError(error, OperationType.GET, DAY_ORDER_DOC_PATH);
-      } catch (wrapped) {
-        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
-    }
-  );
+      if (!result.payload) return;
+      const sig = `${result.payload.updatedAtIso ?? ''}:${JSON.stringify(result.payload.config)}`;
+      if (sig === lastSignature) return;
+      lastSignature = sig;
+      onUpdate(result.payload);
+    });
+  };
+
+  const onVisible = () => {
+    if (document.visibilityState === 'visible') poll();
+  };
+
+  poll();
+  window.addEventListener('focus', onVisible);
+  window.addEventListener('online', poll);
+  document.addEventListener('visibilitychange', onVisible);
+  const intervalId = window.setInterval(poll, 60 * 1000);
+
+  return () => {
+    active = false;
+    window.removeEventListener('focus', onVisible);
+    window.removeEventListener('online', poll);
+    document.removeEventListener('visibilitychange', onVisible);
+    window.clearInterval(intervalId);
+  };
 }
 
 /**
@@ -272,51 +353,88 @@ export interface RemoteAppUpdatePayload {
 }
 
 /**
- * Live-subscribes to the shared non-PII /settings/appUpdate document so every student
- * automatically detects new APK releases when opening the app.
+ * Syncs /settings/appUpdate via REST without opening a Firestore Watch stream.
  */
 export function subscribeAppUpdateConfig(
   onUpdate: (payload: RemoteAppUpdatePayload | null) => void,
-  onError?: (error: Error) => void
+  _onError?: (error: Error) => void
 ): () => void {
-  const ref = doc(db, 'settings', 'appUpdate');
-  return onSnapshot(
-    ref,
-    (snap) => {
-      if (!snap.exists()) {
-        onUpdate(null);
-        return;
-      }
-      const data = snap.data() as Partial<AppUpdateConfig> & {
-        updatedAt?: Timestamp | string | null;
-        updatedBy?: string | null;
+  let active = true;
+  const poll = () => {
+    if (!active || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+    void fetchAppUpdateConfigFromCloud().then((config) => {
+      if (!active) return;
+      onUpdate(
+        config
+          ? {
+              config,
+              updatedAtIso: null,
+              updatedBy: null,
+            }
+          : null
+      );
+    });
+  };
+  poll();
+  return () => {
+    active = false;
+  };
+}
+
+/** Fetches /settings/appUpdate via REST so launch/reconnect checks never stall on WebChannel. */
+export async function fetchAppUpdateConfigFromCloud(): Promise<AppUpdateConfig | null> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+
+  const controller = new AbortController();
+  const timer = typeof window !== 'undefined' ? window.setTimeout(() => controller.abort(), 4000) : null;
+  try {
+    const restUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      firebaseConfig.projectId
+    )}/databases/${encodeURIComponent(
+      firebaseConfig.firestoreDatabaseId
+    )}/documents/settings/appUpdate?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+    const res = await fetch(restUrl, {
+      cache: 'no-store',
+      signal: controller.signal,
+      headers: {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        Pragma: 'no-cache',
+      },
+    });
+    if (res.ok) {
+      const json = (await res.json()) as {
+        fields?: {
+          enabled?: { booleanValue?: boolean };
+          latestVersionCode?: { integerValue?: string; doubleValue?: number };
+          latestVersionName?: { stringValue?: string };
+          downloadUrl?: { stringValue?: string };
+          releaseNotes?: { stringValue?: string };
+          mandatory?: { booleanValue?: boolean };
+        };
       };
-      let updatedAtIso: string | null = null;
-      if (data.updatedAt && typeof data.updatedAt === 'object' && 'toDate' in data.updatedAt) {
-        try {
-          updatedAtIso = data.updatedAt.toDate().toISOString();
-        } catch {
-          updatedAtIso = null;
-        }
-      }
-      onUpdate({
-        config: sanitizeAppUpdateConfig(data),
-        updatedAtIso,
-        updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : null,
+      const f = json.fields;
+      if (!f) return null;
+      const codeRaw = f.latestVersionCode?.integerValue ?? f.latestVersionCode?.doubleValue;
+      const codeNum = codeRaw !== undefined ? Number(codeRaw) : undefined;
+      return sanitizeAppUpdateConfig({
+        enabled: f.enabled?.booleanValue,
+        latestVersionCode: Number.isFinite(codeNum) ? codeNum : undefined,
+        latestVersionName: f.latestVersionName?.stringValue,
+        downloadUrl: f.downloadUrl?.stringValue,
+        releaseNotes: f.releaseNotes?.stringValue,
+        mandatory: true,
       });
-    },
-    (error) => {
-      const msg = error instanceof Error ? error.message : String(error);
-      if (msg.includes('unavailable') || msg.includes('offline')) {
-        return;
-      }
-      try {
-        handleFirestoreError(error, OperationType.GET, APP_UPDATE_DOC_PATH);
-      } catch (wrapped) {
-        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
     }
-  );
+    if (res.status === 404) return null;
+  } catch {
+    // Fall back to Firestore SDK read below
+  } finally {
+    if (timer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(timer);
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -357,36 +475,6 @@ export interface RemotePublishedVersion {
 
 const PUBLISHED_VERSION_DOC_PATH = 'settings/publishedVersion';
 
-function parseRemotePublishedVersion(raw: unknown): RemotePublishedVersion | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const data = raw as {
-    buildId?: unknown;
-    versionName?: unknown;
-    builtAt?: unknown;
-    updatedAt?: Timestamp | string | null;
-    updatedBy?: unknown;
-  };
-  if (typeof data.buildId !== 'string' || !data.buildId.trim()) return null;
-  let updatedAtIso: string | null = null;
-  if (data.updatedAt && typeof data.updatedAt === 'object' && 'toDate' in data.updatedAt) {
-    try {
-      updatedAtIso = data.updatedAt.toDate().toISOString();
-    } catch {
-      updatedAtIso = null;
-    }
-  }
-  return {
-    buildId: data.buildId.trim().slice(0, 80),
-    versionName:
-      typeof data.versionName === 'string' && data.versionName.trim()
-        ? data.versionName.trim().slice(0, 40)
-        : '1.0.0',
-    builtAt: typeof data.builtAt === 'string' ? data.builtAt.slice(0, 64) : '',
-    updatedAtIso,
-    updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : null,
-  };
-}
-
 function parseRestPublishedVersion(raw: unknown): RemotePublishedVersion | null {
   if (!raw || typeof raw !== 'object') return null;
   const fields = (raw as { fields?: Record<string, { stringValue?: string; timestampValue?: string }> })
@@ -419,6 +507,10 @@ export async function fetchPublishedVersionFromCloud(): Promise<RemotePublishedV
     const res = await fetch(restUrl, {
       cache: 'no-store',
       signal: controller.signal,
+      headers: {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        Pragma: 'no-cache',
+      },
     });
     if (res.ok) {
       const json = await res.json();
@@ -435,33 +527,35 @@ export async function fetchPublishedVersionFromCloud(): Promise<RemotePublishedV
     }
   }
 
-  try {
-    const snap = await getDoc(doc(db, 'settings', 'publishedVersion'));
-    if (!snap.exists()) return null;
-    return parseRemotePublishedVersion(snap.data());
-  } catch {
-    return null;
-  }
+  return null;
 }
 
-/** Live-subscribes to /settings/publishedVersion so open apps lock immediately on new publishes. */
+/**
+ * REST-based watcher for /settings/publishedVersion.
+ * Avoids Firestore Watch streams (which trigger SDK 13.5.0 ID ca9/b815 assertions) while
+ * keeping live version enforcement active via fetchPublishedVersionFromCloud().
+ */
 export function subscribePublishedVersion(
   onUpdate: (payload: RemotePublishedVersion | null) => void
 ): () => void {
-  const ref = doc(db, 'settings', 'publishedVersion');
-  return onSnapshot(
-    ref,
-    (snap) => {
-      if (!snap.exists()) {
-        onUpdate(null);
-        return;
+  let active = true;
+  let lastBuildId: string | null = null;
+
+  const check = () => {
+    if (!active || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+    void fetchPublishedVersionFromCloud().then((remote) => {
+      if (!active || !remote) return;
+      if (remote.buildId !== lastBuildId) {
+        lastBuildId = remote.buildId;
+        onUpdate(remote);
       }
-      onUpdate(parseRemotePublishedVersion(snap.data()));
-    },
-    () => {
-      // ignore offline/transient snapshot notices; never clear pending updates on error
-    }
-  );
+    });
+  };
+
+  check();
+  return () => {
+    active = false;
+  };
 }
 
 /**

@@ -181,11 +181,38 @@ export default defineConfig(async ({ command }) => {
           const distDir = path.resolve(__dirname, 'dist');
           if (fs.existsSync(distDir)) {
             fs.writeFileSync(path.join(distDir, 'version.json'), versionPayload, 'utf-8');
+            const fbCfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
+            if (fs.existsSync(fbCfgPath)) {
+              try {
+                const raw = JSON.parse(fs.readFileSync(fbCfgPath, 'utf-8')) as {
+                  projectId?: string;
+                  firestoreDatabaseId?: string;
+                  apiKey?: string;
+                };
+                if (raw.projectId && raw.firestoreDatabaseId && raw.apiKey) {
+                  fs.writeFileSync(
+                    path.join(distDir, 'firebase-config.json'),
+                    JSON.stringify(
+                      {
+                        projectId: raw.projectId,
+                        firestoreDatabaseId: raw.firestoreDatabaseId,
+                        apiKey: raw.apiKey,
+                      },
+                      null,
+                      2
+                    ),
+                    'utf-8'
+                  );
+                }
+              } catch {
+                // ignore malformed config
+              }
+            }
           }
         },
       },
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         includeAssets: [],
         manifest: {
           id: '/',
@@ -222,17 +249,20 @@ export default defineConfig(async ({ command }) => {
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           cleanupOutdatedCaches: true,
-          skipWaiting: true,
-          clientsClaim: true,
+          skipWaiting: false,
+          clientsClaim: false,
           inlineWorkboxRuntime: true,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,webmanifest}'],
-          globIgnores: ['assets/aistudio/**', 'version.json', 'sw.js', 'workbox-*.js'],
+          globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2,webmanifest}'],
+          globIgnores: ['assets/aistudio/**', 'version.json', 'firebase-config.json', 'sw.js', 'workbox-*.js', 'index.html'],
           ignoreURLParametersMatching: [/^utm_/, /^fbclid$/],
-          navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//, /^\/version\.json/],
+          navigateFallback: null,
           runtimeCaching: [
             {
               urlPattern: /\/version\.json(\?.*)?$/i,
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: /\/firebase-config\.json(\?.*)?$/i,
               handler: 'NetworkOnly',
             },
             {
@@ -242,9 +272,29 @@ export default defineConfig(async ({ command }) => {
             {
               urlPattern: ({ url, request }) =>
                 url.origin === self.location.origin &&
+                request.mode === 'navigate' &&
+                !url.pathname.startsWith('/api/') &&
+                url.pathname !== '/version.json',
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'klu-html-nav',
+                networkTimeoutSeconds: 2,
+                expiration: {
+                  maxEntries: 8,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [200],
+                },
+              },
+            },
+            {
+              urlPattern: ({ url, request }) =>
+                url.origin === self.location.origin &&
                 request.method === 'GET' &&
                 !url.pathname.startsWith('/api/') &&
                 url.pathname !== '/version.json' &&
+                url.pathname !== '/firebase-config.json' &&
                 url.pathname !== '/sw.js' &&
                 /\.(?:js|css|png|jpg|jpeg|svg|ico|webp|woff2?|webmanifest)$/i.test(url.pathname),
               handler: 'StaleWhileRevalidate',

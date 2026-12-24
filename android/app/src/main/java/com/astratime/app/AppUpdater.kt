@@ -22,12 +22,20 @@ object AppUpdater {
     private const val UPDATES_SUBDIR = "updates"
     private const val APK_FILENAME = "klu-time-update.apk"
     private const val PART_FILENAME = "klu-time-update.apk.part"
+    private const val PREFS_NAME = "klu_time_update_prefs"
+    private const val KEY_REQ_VERSION_NAME = "required_version_name"
+    private const val KEY_REQ_VERSION_CODE = "required_version_code"
+    private const val KEY_REQ_BUILD_ID = "required_build_id"
+    private const val KEY_REQ_BUILT_AT = "required_built_at"
+    private const val KEY_LIVE_WEB_VERSION_NAME = "live_web_version_name"
+    private const val KEY_LIVE_WEB_BUILD_ID = "live_web_build_id"
     private const val MAX_REDIRECTS = 5
     private const val CONNECT_TIMEOUT_MS = 20_000
     private const val READ_TIMEOUT_MS = 30_000
     private const val MAX_APK_BYTES = 250L * 1024L * 1024L // 250 MB safety cap
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val checkExecutor = Executors.newSingleThreadExecutor()
     private val isDownloading = AtomicBoolean(false)
 
     @Volatile
@@ -70,8 +78,232 @@ object AppUpdater {
         )
     }
 
+    private fun compareVersionNames(aRaw: String, bRaw: String): Int {
+        fun parse(v: String): List<Int> =
+            v.trim().removePrefix("v").removePrefix("V")
+                .split('.')
+                .map { part -> Regex("^\\d+").find(part)?.value?.toIntOrNull() ?: 0 }
+        val a = parse(aRaw)
+        val b = parse(bRaw)
+        val maxLen = maxOf(a.size, b.size)
+        for (i in 0 until maxLen) {
+            val av = a.getOrElse(i) { 0 }
+            val bv = b.getOrElse(i) { 0 }
+            if (av != bv) return if (av < bv) -1 else 1
+        }
+        return 0
+    }
+
+    /** Records the live web app version currently running inside the Android WebView. */
+    fun reportRunningWebVersion(context: Context, versionName: String, buildId: String) {
+        val cleanName = versionName.trim().removePrefix("v").removePrefix("V")
+        val cleanBuild = buildId.trim()
+        if (cleanName.isEmpty() || cleanBuild.isEmpty() || cleanBuild.equals("dev", ignoreCase = true)) return
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString(KEY_LIVE_WEB_VERSION_NAME, cleanName)
+            .putString(KEY_LIVE_WEB_BUILD_ID, cleanBuild)
+            .commit()
+    }
+
+    private fun getEffectiveRunningVersionName(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val liveName = prefs.getString(KEY_LIVE_WEB_VERSION_NAME, "")?.trim() ?: ""
+        if (liveName.isNotEmpty()) return liveName
+        return getInstalledVersion(context).versionName
+    }
+
+    fun saveRequiredVersion(
+        context: Context,
+        versionName: String,
+        versionCode: Long,
+        buildId: String = "",
+        builtAt: String = ""
+    ) {
+        val cleanName = versionName.trim().removePrefix("v").removePrefix("V")
+        val cleanBuild = buildId.trim()
+        val cleanBuiltAt = builtAt.trim()
+        if (cleanName.isEmpty() && versionCode <= 0L && cleanBuild.isEmpty()) return
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val existingName = prefs.getString(KEY_REQ_VERSION_NAME, "") ?: ""
+        val existingCode = prefs.getLong(KEY_REQ_VERSION_CODE, 0L)
+        val existingBuild = prefs.getString(KEY_REQ_BUILD_ID, "") ?: ""
+        val existingBuiltAt = prefs.getString(KEY_REQ_BUILT_AT, "") ?: ""
+
+        var nextName = existingName
+        var nextCode = existingCode
+        var nextBuild = existingBuild
+        var nextBuiltAt = existingBuiltAt
+
+        val semverCmp = if (cleanName.isNotEmpty() && existingName.isNotEmpty()) {
+            compareVersionNames(existingName, cleanName)
+        } else if (cleanName.isNotEmpty()) {
+            -1
+        } else {
+            1
+        }
+
+        if (semverCmp < 0) {
+            nextName = cleanName
+            if (cleanBuild.isNotEmpty()) nextBuild = cleanBuild
+            if (cleanBuiltAt.isNotEmpty()) nextBuiltAt = cleanBuiltAt
+        } else if (semverCmp == 0) {
+            if (cleanBuild.isNotEmpty() && cleanBuild != existingBuild) {
+                nextBuild = cleanBuild
+            }
+            if (cleanBuiltAt.isNotEmpty() && cleanBuiltAt > existingBuiltAt) {
+                nextBuiltAt = cleanBuiltAt
+            }
+        }
+        if (versionCode > existingCode) {
+            nextCode = versionCode
+        }
+        prefs.edit()
+            .putString(KEY_REQ_VERSION_NAME, nextName)
+            .putLong(KEY_REQ_VERSION_CODE, nextCode)
+            .putString(KEY_REQ_BUILD_ID, nextBuild)
+            .putString(KEY_REQ_BUILT_AT, nextBuiltAt)
+            .commit()
+    }
+
+    fun getRequiredVersionJson(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val reqName = prefs.getString(KEY_REQ_VERSION_NAME, "") ?: ""
+        val reqCode = prefs.getLong(KEY_REQ_VERSION_CODE, 0L)
+        val reqBuild = prefs.getString(KEY_REQ_BUILD_ID, "") ?: ""
+        val reqBuiltAt = prefs.getString(KEY_REQ_BUILT_AT, "") ?: ""
+        return JSONObject().apply {
+            put("versionName", reqName)
+            put("versionCode", reqCode)
+            put("buildId", reqBuild)
+            put("builtAt", reqBuiltAt)
+        }.toString()
+    }
+
+    fun isOutdatedBySavedPrefs(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val reqName = prefs.getString(KEY_REQ_VERSION_NAME, "") ?: ""
+        val reqBuild = prefs.getString(KEY_REQ_BUILD_ID, "") ?: ""
+        if (reqName.isEmpty() && reqBuild.isEmpty()) return false
+        val runningName = getEffectiveRunningVersionName(context)
+        val runningBuild = prefs.getString(KEY_LIVE_WEB_BUILD_ID, "")?.trim() ?: ""
+        if (reqName.isNotEmpty()) {
+            val cmp = compareVersionNames(runningName, reqName)
+            if (cmp < 0) return true
+            if (cmp > 0) return false
+        }
+        if (reqBuild.isNotEmpty() && !reqBuild.equals("dev", ignoreCase = true) && runningBuild.isNotEmpty() && runningBuild != reqBuild) {
+            return true
+        }
+        return false
+    }
+
+    private fun readFirebasePublicConfig(context: Context): Triple<String, String, String>? {
+        return try {
+            val raw = context.assets.open("www/firebase-config.json").bufferedReader().use { it.readText() }
+            val json = JSONObject(raw)
+            val projectId = json.optString("projectId", "").trim()
+            val databaseId = json.optString("firestoreDatabaseId", "").trim()
+            val apiKey = json.optString("apiKey", "").trim()
+            if (projectId.isEmpty() || databaseId.isEmpty() || apiKey.isEmpty()) null
+            else Triple(projectId, databaseId, apiKey)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun fetchFirestoreDocFields(
+        projectId: String,
+        databaseId: String,
+        apiKey: String,
+        docPath: String
+    ): JSONObject? {
+        var conn: HttpURLConnection? = null
+        return try {
+            val encProject = java.net.URLEncoder.encode(projectId, "UTF-8")
+            val encDb = java.net.URLEncoder.encode(databaseId, "UTF-8")
+            val encKey = java.net.URLEncoder.encode(apiKey, "UTF-8")
+            val urlStr = "https://firestore.googleapis.com/v1/projects/$encProject/databases/$encDb/documents/$docPath?key=$encKey"
+            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6_000
+                readTimeout = 6_000
+                requestMethod = "GET"
+                useCaches = false
+                setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
+                setRequestProperty("Pragma", "no-cache")
+            }
+            if (conn.responseCode != 200) return null
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            JSONObject(body).optJSONObject("fields")
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    /**
+     * Authoritatively queries Firebase Firestore (/settings/publishedVersion) from native Android
+     * Kotlin on launch and resume. Monotonically persists any newer required version to
+     * SharedPreferences so closing, force-stopping, clearing WebView storage, or going offline
+     * can NEVER unlock an outdated version.
+     */
+    fun checkFirestoreRequiredVersion(activity: MainActivity) {
+        val context = activity.applicationContext
+        checkExecutor.execute {
+            try {
+                val cfg = readFirebasePublicConfig(context) ?: return@execute
+                val (projectId, databaseId, apiKey) = cfg
+
+                val pubFields = fetchFirestoreDocFields(projectId, databaseId, apiKey, "settings/publishedVersion")
+                if (pubFields != null) {
+                    val pubName = pubFields.optJSONObject("versionName")?.optString("stringValue", "")?.trim() ?: ""
+                    val pubBuild = pubFields.optJSONObject("buildId")?.optString("stringValue", "")?.trim() ?: ""
+                    val pubBuiltAt = pubFields.optJSONObject("builtAt")?.optString("stringValue", "")?.trim() ?: ""
+                    if ((pubName.isNotEmpty() && !pubName.equals("latest", ignoreCase = true)) || pubBuild.isNotEmpty()) {
+                        saveRequiredVersion(context, pubName, 0L, pubBuild, pubBuiltAt)
+                    }
+                }
+
+                val outdated = isOutdatedBySavedPrefs(context)
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val reportedBuild = prefs.getString(KEY_LIVE_WEB_BUILD_ID, "")?.trim() ?: ""
+                if (outdated) {
+                    activity.setUpdateLock(true)
+                    val payload = getRequiredVersionJson(context)
+                    activity.emitNativeVersionLock(payload)
+                } else if (pubFields != null && reportedBuild.isNotEmpty()) {
+                    // Only clear once live Firestore confirms the WebView-reported build >= required
+                    clearRequiredVersionIfInstalled(context)
+                    activity.setUpdateLock(false)
+                }
+            } catch (_: Exception) {
+                if (isOutdatedBySavedPrefs(context)) {
+                    activity.setUpdateLock(true)
+                }
+            }
+        }
+    }
+
+    fun clearRequiredVersionIfInstalled(context: Context): Boolean {
+        if (isOutdatedBySavedPrefs(context)) {
+            return false
+        }
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .remove(KEY_REQ_VERSION_NAME)
+            .remove(KEY_REQ_VERSION_CODE)
+            .remove(KEY_REQ_BUILD_ID)
+            .remove(KEY_REQ_BUILT_AT)
+            .commit()
+        return true
+    }
+
     fun getAppInfoJson(context: Context): String {
         val v = getInstalledVersion(context)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val reqName = prefs.getString(KEY_REQ_VERSION_NAME, "") ?: ""
+        val reqCode = prefs.getLong(KEY_REQ_VERSION_CODE, 0L)
         return JSONObject().apply {
             put("isNative", true)
             put("packageName", v.packageName)
@@ -79,6 +311,8 @@ object AppUpdater {
             put("versionName", v.versionName)
             put("canInstallPackages", v.canInstallPackages)
             put("hasCachedApk", getVerifiedCachedApk(context, v.versionCode) != null)
+            put("requiredVersionName", reqName)
+            put("requiredVersionCode", reqCode)
         }.toString()
     }
 
@@ -411,6 +645,20 @@ object AppUpdater {
                 )
             } catch (e: Exception) {
                 emit("error", 0, 0L, 0L, e.message ?: "Could not open Android's installer.")
+            }
+        }
+    }
+
+    fun openExternalUpdateUrl(activity: MainActivity, rawUrl: String) {
+        val trimmed = rawUrl.trim()
+        if (!isSafeHttpsUrl(trimmed)) return
+        activity.runOnUiThread {
+            try {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(trimmed)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                activity.startActivity(intent)
+            } catch (_: Exception) {
             }
         }
     }

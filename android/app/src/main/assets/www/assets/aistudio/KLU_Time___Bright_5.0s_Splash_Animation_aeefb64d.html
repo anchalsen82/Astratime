@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KLU Time — Bright 5.0s Splash Animation</title>
+  <style>
+    /* =========================================================================
+       Design Tokens & Base Reset (Zero External Dependencies, Pure Light UI)
+       ========================================================================= */
+    :root {
+      --page-bg: #F8FAFC;
+      --page-tint: #EFF6FF;
+      --card-bg: #FFFFFF;
+      --card-border: #E2E8F0;
+      --text-primary: #1E293B;
+      --text-secondary: #64748B;
+      --royal: #2563EB;
+      --royal-bright: #3B82F6;
+      --sky-soft: #60A5FA;
+      --shadow-blue: rgba(37, 99, 235, 0.10);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--page-bg);
+      background-image:
+        radial-gradient(circle at 22% 18%, var(--page-tint) 0%, transparent 55%),
+        radial-gradient(circle at 80% 82%, rgba(219, 234, 254, 0.65) 0%, transparent 52%);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+      overflow-x: hidden;
+    }
+
+    /* =========================================================================
+       Responsive Stage Layout
+       ========================================================================= */
+    .stage-shell {
+      width: 100%;
+      max-width: 900px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+    }
+
+    @media (min-width: 820px) {
+      .stage-shell {
+        flex-direction: row;
+        align-items: center;
+        justify-content: center;
+        gap: 44px;
+      }
+    }
+
+    /* =========================================================================
+       Silver-White Titanium Mobile Frame (Zero Black/Dark Bezels)
+       ========================================================================= */
+    .phone-frame {
+      position: relative;
+      width: min(336px, 100%);
+      height: min(688px, calc(100vh - 40px));
+      min-height: 540px;
+      border-radius: 48px;
+      padding: 10px;
+      background: linear-gradient(145deg, #FFFFFF 0%, #F1F5F9 50%, #E2E8F0 100%);
+      border: 1px solid #E2E8F0;
+      box-shadow:
+        0 28px 60px -12px var(--shadow-blue),
+        0 12px 24px -8px rgba(37, 99, 235, 0.06),
+        inset 0 2px 3px rgba(255, 255, 255, 0.95);
+      flex-shrink: 0;
+    }
+
+    .phone-screen {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 38px;
+      overflow: hidden;
+      isolation: isolate;
+      background: radial-gradient(circle at 50% 42%, #FFFFFF 0%, #F4F8FF 70%, #EEF4FF 100%);
+      border: 1px solid rgba(226, 232, 240, 0.85);
+      transition: background 0.35s ease, border-color 0.35s ease;
+    }
+
+    /* Vibrant Royal Blue Theme (Bright Sapphire — Zero Black/Navy) */
+    .phone-screen[data-theme="royal"] {
+      background:
+        radial-gradient(circle at 50% 18%, rgba(96, 165, 250, 0.55) 0%, transparent 56%),
+        linear-gradient(160deg, #3B82F6 0%, #2563EB 55%, #1D4ED8 100%);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    /* Subtle Light-Silver Minimal Speaker Pill (No Black Notch) */
+    .speaker-pill {
+      position: absolute;
+      top: 13px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 56px;
+      height: 5px;
+      border-radius: 999px;
+      background: #CBD5E1;
+      z-index: 30;
+      opacity: 0.85;
+      transition: background-color 0.35s ease;
+    }
+
+    .phone-screen[data-theme="royal"] .speaker-pill {
+      background: rgba(255, 255, 255, 0.38);
+    }
+
+    /* Realistic Status Bar */
+    .status-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 44px;
+      padding: 0 24px;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: #334155;
+      pointer-events: none;
+      transition: color 0.35s ease;
+    }
+
+    .phone-screen[data-theme="royal"] .status-bar {
+      color: #FFFFFF;
+    }
+
+    .status-icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Bottom Home Indicator */
+    .home-indicator {
+      position: absolute;
+      bottom: 9px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 116px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.35);
+      z-index: 25;
+      pointer-events: none;
+      transition: background-color 0.35s ease;
+    }
+
+    .phone-screen[data-theme="royal"] .home-indicator {
+      background: rgba(255, 255, 255, 0.42);
+    }
+
+    /* =========================================================================
+       Splash Animation Stage
+       ========================================================================= */
+    .splash-stage {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0 28px;
+    }
+
+    /* Soft Luminous Blue Halo Behind Emblem */
+    .emblem-halo {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 164px;
+      height: 164px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(59, 130, 246, 0.25) 0%, rgba(59, 130, 246, 0) 72%);
+      filter: blur(22px);
+      pointer-events: none;
+      opacity: 0;
+      will-change: transform, opacity;
+      z-index: 5;
+    }
+
+    .phone-screen[data-theme="royal"] .emblem-halo {
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.36) 0%, rgba(147, 197, 253, 0) 72%);
+    }
+
+    /* Two Ultra-Soft Translucent Silk Ripple Rings */
+    .ripple-ring {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 88px;
+      height: 88px;
+      border-radius: 30px;
+      border: 1.5px solid rgba(59, 130, 246, 0.35);
+      pointer-events: none;
+      opacity: 0;
+      will-change: transform, opacity;
+      z-index: 6;
+      transition: border-color 0.35s ease;
+    }
+
+    .phone-screen[data-theme="royal"] .ripple-ring {
+      border-color: rgba(255, 255, 255, 0.42);
+    }
+
+    /* Squircle Emblem Container (88x88px, border-radius: 26px) */
+    .emblem-anchor {
+      position: relative;
+      width: 88px;
+      height: 88px;
+      border-radius: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(145deg, #3B82F6 0%, #2563EB 100%);
+      box-shadow:
+        0 18px 36px -10px rgba(37, 99, 235, 0.35),
+        inset 0 1.5px 2px rgba(255, 255, 255, 0.45);
+      overflow: hidden;
+      will-change: transform, opacity;
+      z-index: 12;
+      transition: background 0.35s ease, box-shadow 0.35s ease, border-color 0.35s ease;
+    }
+
+    .phone-screen[data-theme="royal"] .emblem-anchor {
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.14) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.42);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow:
+        0 18px 36px -10px rgba(29, 78, 216, 0.28),
+        inset 0 1.5px 2px rgba(255, 255, 255, 0.55);
+    }
+
+    /* Single Clean Diagonal White Gloss Shimmer */
+    .emblem-shimmer {
+      position: absolute;
+      top: -35%;
+      left: 0;
+      width: 42px;
+      height: 170%;
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0%,
+        rgba(255, 255, 255, 0.58) 50%,
+        rgba(255, 255, 255, 0) 100%
+      );
+      transform: translateX(-80px) skewX(-24deg);
+      pointer-events: none;
+      opacity: 0;
+      will-change: transform, opacity;
+      z-index: 15;
+    }
+
+    .emblem-svg {
+      position: relative;
+      width: 56px;
+      height: 56px;
+      z-index: 14;
+      overflow: visible;
+    }
+
+    /* =========================================================================
+       Editorial Typography Unveil ("KLU Time" + "STUDENT TIMETABLE")
+       ========================================================================= */
+    .typo-block {
+      position: relative;
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      z-index: 14;
+    }
+
+    .wordmark-mask {
+      overflow: hidden;
+      padding: 4px 12px;
+    }
+
+    .wordmark-text {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 7px;
+      font-size: 31px;
+      line-height: 1.12;
+      opacity: 0;
+      will-change: transform, opacity, filter, letter-spacing;
+    }
+
+    .wordmark-klu {
+      font-weight: 800;
+      color: #1E293B;
+      transition: color 0.35s ease;
+    }
+
+    .wordmark-time {
+      font-weight: 500;
+      color: #2563EB;
+      transition: color 0.35s ease;
+    }
+
+    .phone-screen[data-theme="royal"] .wordmark-klu,
+    .phone-screen[data-theme="royal"] .wordmark-time {
+      color: #FFFFFF;
+    }
+
+    .phone-screen[data-theme="royal"] .wordmark-time {
+      opacity: 0.92;
+    }
+
+    /* Subtitle: STUDENT TIMETABLE */
+    .subtitle-text {
+      margin-top: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      color: #64748B;
+      opacity: 0;
+      will-change: transform, opacity;
+      transition: color 0.35s ease;
+    }
+
+    .phone-screen[data-theme="royal"] .subtitle-text {
+      color: rgba(255, 255, 255, 0.82);
+    }
+
+    /* Sleek 2px Luminous Progress Hairline */
+    .progress-track {
+      margin-top: 16px;
+      width: 112px;
+      height: 2px;
+      border-radius: 999px;
+      background: rgba(37, 99, 235, 0.14);
+      overflow: hidden;
+      opacity: 0;
+      will-change: opacity;
+      transition: background-color 0.35s ease;
+    }
+
+    .phone-screen[data-theme="royal"] .progress-track {
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    .progress-fill {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #60A5FA 0%, #2563EB 100%);
+      transform-origin: left center;
+      transform: scaleX(0);
+      will-change: transform;
+    }
+
+    .phone-screen[data-theme="royal"] .progress-fill {
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0.75) 0%, #FFFFFF 100%);
+    }
+
+    /* Bottom Footer: KALASALINGAM UNIVERSITY */
+    .footer-text {
+      position: absolute;
+      bottom: 30px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 9.5px;
+      font-weight: 600;
+      letter-spacing: 0.24em;
+      color: #94A3B8;
+      opacity: 0;
+      will-change: transform, opacity;
+      z-index: 14;
+      pointer-events: none;
+      transition: color 0.35s ease;
+    }
+
+    .phone-screen[data-theme="royal"] .footer-text {
+      color: rgba(255, 255, 255, 0.62);
+    }
+
+    /* =========================================================================
+       Clean Bright Controls Card
+       ========================================================================= */
+    .controls-card {
+      width: 100%;
+      max-width: 370px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 24px;
+      padding: 22px;
+      box-shadow:
+        0 20px 44px -14px var(--shadow-blue),
+        0 4px 12px -4px rgba(37, 99, 235, 0.05);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .card-title {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .card-sub {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .duration-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: #EFF6FF;
+      color: var(--royal);
+      border: 1px solid #DBEAFE;
+      white-space: nowrap;
+    }
+
+    /* Theme Switcher Pills */
+    .theme-pills {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      padding: 4px;
+      border-radius: 14px;
+      background: #F1F5F9;
+      gap: 4px;
+    }
+
+    .theme-pill {
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .theme-pill.active {
+      background: #FFFFFF;
+      color: var(--royal);
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.12);
+    }
+
+    /* Primary & Secondary Action Buttons */
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 11px 14px;
+      border-radius: 13px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: transform 0.12s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
+      color: #FFFFFF;
+      box-shadow: 0 8px 18px -6px rgba(37, 99, 235, 0.45);
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+    }
+
+    .btn-secondary {
+      background: #F8FAFC;
+      color: var(--text-primary);
+      border: 1px solid #E2E8F0;
+    }
+
+    .btn-secondary:hover {
+      background: #F1F5F9;
+    }
+
+    /* Timeline Range Slider */
+    .scrubber-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .scrubber-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .time-readout {
+      font-variant-numeric: tabular-nums;
+      color: var(--royal);
+      font-weight: 700;
+    }
+
+    .scrubber-range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: #E2E8F0;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .scrubber-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 2.5px solid var(--royal);
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.32);
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+
+    .scrubber-range::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    .scrubber-range::-moz-range-thumb {
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 2.5px solid var(--royal);
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.32);
+      cursor: pointer;
+    }
+
+    /* 4 Real-Time Phase Indicator Pills */
+    .phase-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .phase-pill {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 10px;
+      border-radius: 11px;
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .phase-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #CBD5E1;
+      flex-shrink: 0;
+      transition: background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .phase-pill.active {
+      background: #EFF6FF;
+      border-color: #BFDBFE;
+      color: var(--royal);
+    }
+
+    .phase-pill.active .phase-dot {
+      background: var(--royal);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+    }
+  </style>
+</head>
+<body>
+  <main class="stage-shell">
+    <!-- ==================== SILVER-WHITE TITANIUM PHONE MOCKUP ==================== -->
+    <section class="phone-frame" aria-label="KLU Time Splash Screen Preview">
+      <div id="phoneScreen" class="phone-screen" data-theme="light">
+        <!-- Minimal Light-Silver Speaker Pill -->
+        <div class="speaker-pill" aria-hidden="true"></div>
+
+        <!-- Status Bar -->
+        <header class="status-bar">
+          <span>9:41</span>
+          <div class="status-icons" aria-hidden="true">
+            <svg width="15" height="11" viewBox="0 0 18 12" fill="currentColor">
+              <rect x="0" y="8" width="3" height="4" rx="1" />
+              <rect x="4.5" y="5.5" width="3" height="6.5" rx="1" />
+              <rect x="9" y="3" width="3" height="9" rx="1" />
+              <rect x="13.5" y="0.5" width="3" height="11.5" rx="1" />
+            </svg>
+            <svg width="14" height="11" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+              <path d="M1.5 4.2C5.2 0.8 10.8 0.8 14.5 4.2" />
+              <path d="M4.2 7.1C6.4 5.1 9.6 5.1 11.8 7.1" />
+              <circle cx="8" cy="10.2" r="1.1" fill="currentColor" stroke="none" />
+            </svg>
+            <svg width="24" height="11" viewBox="0 0 26 12" fill="none">
+              <rect x="0.75" y="0.75" width="21.5" height="10.5" rx="3" stroke="currentColor" stroke-width="1.3" opacity="0.55" />
+              <rect x="2.6" y="2.6" width="16" height="6.8" rx="1.6" fill="currentColor" />
+              <path d="M23.8 4.2V7.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity="0.55" />
+            </svg>
+          </div>
+        </header>
+
+        <!-- Soft Luminous Blue Halo & Silk Ripple Rings -->
+        <div id="emblemHalo" class="emblem-halo" aria-hidden="true"></div>
+        <div id="rippleOne" class="ripple-ring" aria-hidden="true"></div>
+        <div id="rippleTwo" class="ripple-ring" aria-hidden="true"></div>
+
+        <!-- Centered Splash Choreography -->
+        <div class="splash-stage">
+          <!-- 88x88 Squircle Emblem -->
+          <div id="emblemAnchor" class="emblem-anchor">
+            <div id="emblemShimmer" class="emblem-shimmer"></div>
+
+            <!-- Minimalist White Calendar-Clock Hybrid SVG -->
+            <svg class="emblem-svg" viewBox="0 0 56 56" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <!-- Subtle Calendar Top Pins -->
+              <g id="calPins" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" opacity="0">
+                <line x1="20" y1="6.5" x2="20" y2="11" />
+                <line x1="36" y1="6.5" x2="36" y2="11" />
+              </g>
+
+              <!-- Circular Dial Ring (r=18, circumference = 2 * pi * 18 = 113.10) -->
+              <circle
+                id="dialRing"
+                cx="28" cy="30" r="18"
+                stroke="#FFFFFF"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-dasharray="113.1"
+                stroke-dashoffset="113.1"
+                transform="rotate(-90 28 30)"
+              />
+
+              <!-- Hour Hand (Glides to 9:00 -> -90deg from 12) -->
+              <line
+                id="hourHand"
+                x1="28" y1="30" x2="28" y2="20.5"
+                stroke="#FFFFFF"
+                stroke-width="2.6"
+                stroke-linecap="round"
+                opacity="0"
+                style="transform-origin: 28px 30px;"
+              />
+
+              <!-- Minute Hand (Glides to 12:00 -> 0deg) -->
+              <line
+                id="minuteHand"
+                x1="28" y1="30" x2="28" y2="16.5"
+                stroke="#FFFFFF"
+                stroke-width="2.1"
+                stroke-linecap="round"
+                opacity="0"
+                style="transform-origin: 28px 30px;"
+              />
+
+              <!-- Center Dot & Delicate Pulse Ring -->
+              <circle
+                id="centerPulse"
+                cx="28" cy="30" r="4.5"
+                stroke="#FFFFFF"
+                stroke-width="1.3"
+                opacity="0"
+                style="transform-origin: 28px 30px;"
+              />
+              <circle
+                id="centerDot"
+                cx="28" cy="30" r="2.4"
+                fill="#FFFFFF"
+                opacity="0"
+                style="transform-origin: 28px 30px;"
+              />
+            </svg>
+          </div>
+
+          <!-- Editorial Typography & Progress Hairline -->
+          <div class="typo-block">
+            <div class="wordmark-mask">
+              <div id="wordmarkText" class="wordmark-text">
+                <span class="wordmark-klu">KLU</span><span class="wordmark-time">Time</span>
+              </div>
+            </div>
+
+            <p id="subtitleText" class="subtitle-text">STUDENT TIMETABLE</p>
+
+            <div id="progressTrack" class="progress-track" aria-hidden="true">
+              <div id="progressFill" class="progress-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Footer -->
+        <p id="footerText" class="footer-text">KALASALINGAM UNIVERSITY</p>
+
+        <!-- Home Indicator -->
+        <div class="home-indicator" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <!-- ==================== CLEAN BRIGHT CONTROLS CARD ==================== -->
+    <section class="controls-card" aria-label="Animation Controls">
+      <div class="card-header">
+        <div>
+          <h1 class="card-title">KLU Time Splash</h1>
+          <p class="card-sub">Silky 5.0-second bright preview</p>
+        </div>
+        <span class="duration-badge">5.00s</span>
+      </div>
+
+      <!-- Theme Switcher Pills -->
+      <div class="theme-pills" role="group" aria-label="Splash Theme">
+        <button id="themeLightBtn" type="button" class="theme-pill active">Pure Light</button>
+        <button id="themeRoyalBtn" type="button" class="theme-pill">Royal Blue</button>
+      </div>
+
+      <!-- Replay & Pause / Resume -->
+      <div class="btn-row">
+        <button id="replayBtn" type="button" class="btn btn-primary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          <span>Replay (5.0s)</span>
+        </button>
+
+        <button id="pauseBtn" type="button" class="btn btn-secondary">
+          <svg id="pauseIcon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="4" width="4" height="16" rx="1" />
+            <rect x="14" y="4" width="4" height="16" rx="1" />
+          </svg>
+          <span id="pauseLabel">Pause</span>
+        </button>
+      </div>
+
+      <!-- Interactive Timeline Scrubber -->
+      <div class="scrubber-wrap">
+        <div class="scrubber-header">
+          <span>Timeline Scrubber</span>
+          <span id="timeReadout" class="time-readout">0.00s / 5.00s</span>
+        </div>
+        <input
+          id="scrubber"
+          class="scrubber-range"
+          type="range"
+          min="0"
+          max="5"
+          step="0.01"
+          value="0"
+          aria-label="Animation timeline scrubber"
+        />
+      </div>
+
+      <!-- 4 Live Phase Indicator Pills -->
+      <div class="phase-grid" aria-label="Animation Phases">
+        <div id="phase1" class="phase-pill active">
+          <span class="phase-dot"></span>
+          <span>1. Emblem Draw</span>
+        </div>
+        <div id="phase2" class="phase-pill">
+          <span class="phase-dot"></span>
+          <span>2. Silk Ripple</span>
+        </div>
+        <div id="phase3" class="phase-pill">
+          <span class="phase-dot"></span>
+          <span>3. Typography</span>
+        </div>
+        <div id="phase4" class="phase-pill">
+          <span class="phase-dot"></span>
+          <span>4. Ready Hold</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // Constants & DOM References
+      // =========================================================================
+      const DURATION = 5.0; // Exact 5.0 seconds
+      const DIAL_CIRCUMFERENCE = 113.1; // 2 * Math.PI * 18
+
+      const phoneScreen = document.getElementById('phoneScreen');
+      const emblemHalo = document.getElementById('emblemHalo');
+      const rippleOne = document.getElementById('rippleOne');
+      const rippleTwo = document.getElementById('rippleTwo');
+      const emblemAnchor = document.getElementById('emblemAnchor');
+      const emblemShimmer = document.getElementById('emblemShimmer');
+
+      const calPins = document.getElementById('calPins');
+      const dialRing = document.getElementById('dialRing');
+      const hourHand = document.getElementById('hourHand');
+      const minuteHand = document.getElementById('minuteHand');
+      const centerPulse = document.getElementById('centerPulse');
+      const centerDot = document.getElementById('centerDot');
+
+      const wordmarkText = document.getElementById('wordmarkText');
+      const subtitleText = document.getElementById('subtitleText');
+      const progressTrack = document.getElementById('progressTrack');
+      const progressFill = document.getElementById('progressFill');
+      const footerText = document.getElementById('footerText');
+
+      const themeLightBtn = document.getElementById('themeLightBtn');
+      const themeRoyalBtn = document.getElementById('themeRoyalBtn');
+      const replayBtn = document.getElementById('replayBtn');
+      const pauseBtn = document.getElementById('pauseBtn');
+      const pauseLabel = document.getElementById('pauseLabel');
+      const pauseIcon = document.getElementById('pauseIcon');
+      const scrubber = document.getElementById('scrubber');
+      const timeReadout = document.getElementById('timeReadout');
+
+      const phasePills = [
+        document.getElementById('phase1'),
+        document.getElementById('phase2'),
+        document.getElementById('phase3'),
+        document.getElementById('phase4')
+      ];
+
+      // =========================================================================
+      // Smooth Quintic & Cubic Easing Helpers
+      // =========================================================================
+      function clamp01(v) {
+        return v < 0 ? 0 : v > 1 ? 1 : v;
+      }
+
+      function seg(t, start, end) {
+        return clamp01((t - start) / (end - start));
+      }
+
+      function lerp(a, b, p) {
+        return a + (b - a) * p;
+      }
+
+      function easeOutCubic(x) {
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function easeOutQuint(x) {
+        return 1 - Math.pow(1 - x, 5);
+      }
+
+      function easeInOutQuint(x) {
+        return x < 0.5 ? 16 * Math.pow(x, 5) : 1 - Math.pow(-2 * x + 2, 5) / 2;
+      }
+
+      // =========================================================================
+      // Playback State
+      // =========================================================================
+      let currentTime = 0.0;
+      let isPaused = false;
+      let isFinished = false;
+      let lastTimestamp = null;
+      let rafId = null;
+
+      // =========================================================================
+      // Deterministic Single-Function Renderer: render(t) for t in [0.0, 5.0]
+      // =========================================================================
+      function render(t) {
+        const time = Math.max(0, Math.min(DURATION, t));
+
+        // Update readout & slider
+        timeReadout.textContent = time.toFixed(2) + 's / 5.00s';
+        scrubber.value = time.toFixed(2);
+
+        // Highlight active phase pill
+        let activeIdx = 0;
+        if (time >= 3.7) activeIdx = 3;
+        else if (time >= 2.5) activeIdx = 2;
+        else if (time >= 1.4) activeIdx = 1;
+
+        for (let i = 0; i < phasePills.length; i++) {
+          phasePills[i].classList.toggle('active', i === activeIdx);
+        }
+
+        // ---------------------------------------------------------------------
+        // PHASE 1 (0.0s – 1.4s): Precision Emblem Draw
+        // ---------------------------------------------------------------------
+        const emblemIn = easeOutQuint(seg(time, 0.0, 0.95));
+        const glideP = easeInOutQuint(seg(time, 1.4, 2.5));
+
+        // Scale smoothly from 0.82 -> 1.12 in Phase 1, then settle 1.12 -> 1.0 in Phase 2
+        let emblemScale;
+        if (time < 1.4) {
+          emblemScale = lerp(0.82, 1.12, emblemIn);
+        } else {
+          emblemScale = lerp(1.12, 1.0, glideP);
+        }
+
+        // Glide gently upward in Phase 2 to make room for wordmark
+        const emblemY = lerp(14, -22, glideP);
+
+        emblemAnchor.style.opacity = easeOutCubic(seg(time, 0.0, 0.35)).toFixed(3);
+        emblemAnchor.style.transform =
+          'translateY(' + emblemY.toFixed(2) + 'px) scale(' + emblemScale.toFixed(4) + ')';
+
+        // Calendar top pins fade in cleanly
+        calPins.style.opacity = easeOutCubic(seg(time, 0.25, 0.70)).toFixed(3);
+
+        // Circular dial ring draws smoothly 0° to 360° via stroke-dashoffset
+        const dialDraw = easeInOutQuint(seg(time, 0.12, 1.05));
+        dialRing.style.strokeDashoffset = (DIAL_CIRCUMFERENCE * (1 - dialDraw)).toFixed(2);
+
+        // Clock hands glide smoothly into 9:00 position (hour: -90deg, minute: 0deg)
+        const handsVis = easeOutCubic(seg(time, 0.38, 0.65));
+        const handsGlide = easeOutQuint(seg(time, 0.38, 1.35));
+        hourHand.style.opacity = handsVis.toFixed(3);
+        minuteHand.style.opacity = handsVis.toFixed(3);
+        hourHand.style.transform = 'rotate(' + lerp(-250, -90, handsGlide).toFixed(2) + 'deg)';
+        minuteHand.style.transform = 'rotate(' + lerp(-360, 0, handsGlide).toFixed(2) + 'deg)';
+
+        // Delicate center dot & soft pulse
+        const dotIn = easeOutCubic(seg(time, 0.32, 0.58));
+        const pulseP = seg(time, 0.85, 1.40);
+        centerDot.style.opacity = dotIn.toFixed(3);
+        centerDot.style.transform = 'scale(' + (1 + Math.sin(pulseP * Math.PI) * 0.22).toFixed(3) + ')';
+
+        if (pulseP > 0 && pulseP < 1) {
+          centerPulse.style.opacity = (Math.sin(pulseP * Math.PI) * 0.6).toFixed(3);
+          centerPulse.style.transform = 'scale(' + lerp(0.7, 2.2, easeOutCubic(pulseP)).toFixed(3) + ')';
+        } else {
+          centerPulse.style.opacity = '0';
+        }
+
+        // ---------------------------------------------------------------------
+        // PHASE 2 (1.4s – 2.5s): Silk Ripple & Glide
+        // ---------------------------------------------------------------------
+        const r1 = seg(time, 1.40, 2.35);
+        if (r1 > 0 && r1 < 1) {
+          const r1Ease = easeOutCubic(r1);
+          rippleOne.style.opacity = ((1 - r1Ease) * 0.72).toFixed(3);
+          rippleOne.style.transform =
+            'translate(-50%, calc(-50% + ' + (emblemY - 22).toFixed(1) + 'px)) scale(' + lerp(1.05, 2.15, r1Ease).toFixed(3) + ')';
+        } else {
+          rippleOne.style.opacity = '0';
+        }
+
+        const r2 = seg(time, 1.62, 2.50);
+        if (r2 > 0 && r2 < 1) {
+          const r2Ease = easeOutCubic(r2);
+          rippleTwo.style.opacity = ((1 - r2Ease) * 0.52).toFixed(3);
+          rippleTwo.style.transform =
+            'translate(-50%, calc(-50% + ' + (emblemY - 22).toFixed(1) + 'px)) scale(' + lerp(1.05, 2.45, r2Ease).toFixed(3) + ')';
+        } else {
+          rippleTwo.style.opacity = '0';
+        }
+
+        // ---------------------------------------------------------------------
+        // PHASE 3 (2.5s – 3.7s): Editorial Typography Unveil & Gloss Shimmer
+        // ---------------------------------------------------------------------
+        const typoP = easeOutQuint(seg(time, 2.50, 3.45));
+        wordmarkText.style.opacity = clamp01(typoP * 1.25).toFixed(3);
+        wordmarkText.style.transform = 'translateY(' + lerp(100, 0, typoP).toFixed(2) + '%)';
+        wordmarkText.style.filter = 'blur(' + lerp(6, 0, typoP).toFixed(2) + 'px)';
+        wordmarkText.style.letterSpacing = lerp(0.08, -0.02, typoP).toFixed(4) + 'em';
+
+        // Single clean diagonal white gloss shimmer across squircle emblem
+        const shimmerP = seg(time, 2.95, 3.65);
+        if (shimmerP > 0 && shimmerP < 1) {
+          emblemShimmer.style.opacity = (Math.sin(shimmerP * Math.PI) * 0.92).toFixed(3);
+          emblemShimmer.style.transform =
+            'translateX(' + lerp(-75, 135, easeInOutQuint(shimmerP)).toFixed(1) + 'px) skewX(-24deg)';
+        } else {
+          emblemShimmer.style.opacity = '0';
+        }
+
+        // ---------------------------------------------------------------------
+        // PHASE 4 (3.7s – 5.0s): Serene Ready Hold
+        // ---------------------------------------------------------------------
+        // Subtitle "STUDENT TIMETABLE"
+        const subP = easeOutQuint(seg(time, 3.70, 4.35));
+        subtitleText.style.opacity = subP.toFixed(3);
+        subtitleText.style.transform = 'translateY(' + lerp(8, 0, subP).toFixed(2) + 'px)';
+
+        // 2px luminous progress hairline fills smoothly from 0% to 100%
+        const trackIn = easeOutCubic(seg(time, 3.78, 4.10));
+        const fillP = easeInOutQuint(seg(time, 3.82, 4.92));
+        progressTrack.style.opacity = trackIn.toFixed(3);
+        progressFill.style.transform = 'scaleX(' + fillP.toFixed(4) + ')';
+
+        // Footer "KALASALINGAM UNIVERSITY"
+        const footP = easeOutQuint(seg(time, 3.92, 4.65));
+        footerText.style.opacity = footP.toFixed(3);
+        footerText.style.transform = 'translateY(' + lerp(6, 0, footP).toFixed(2) + 'px)';
+
+        // Soft luminous blue halo with calm breathing glow in Phase 4
+        const haloIn = easeOutCubic(seg(time, 0.15, 1.05));
+        const breatheP = seg(time, 3.70, 5.00);
+        const breathe = Math.sin(breatheP * Math.PI);
+        const haloOpacity = haloIn * (0.78 + breathe * 0.22);
+        const haloScale = 0.96 + breathe * 0.08;
+
+        emblemHalo.style.opacity = haloOpacity.toFixed(3);
+        emblemHalo.style.transform =
+          'translate(-50%, calc(-50% + ' + (emblemY - 22).toFixed(1) + 'px)) scale(' + haloScale.toFixed(3) + ')';
+      }
+
+      // =========================================================================
+      // 60fps requestAnimationFrame Loop
+      // =========================================================================
+      function tick(now) {
+        if (isPaused) return;
+
+        if (lastTimestamp === null) {
+          lastTimestamp = now;
+        }
+
+        const dt = (now - lastTimestamp) / 1000;
+        lastTimestamp = now;
+
+        currentTime = Math.min(currentTime + dt, DURATION);
+        render(currentTime);
+
+        if (currentTime < DURATION) {
+          rafId = requestAnimationFrame(tick);
+        } else {
+          isFinished = true;
+          updatePauseUI();
+        }
+      }
+
+      function updatePauseUI() {
+        if (isPaused) {
+          pauseLabel.textContent = 'Resume';
+          pauseIcon.innerHTML = '<polygon points="6,4 20,12 6,20" />';
+        } else if (isFinished) {
+          pauseLabel.textContent = 'Replay';
+          pauseIcon.innerHTML = '<polygon points="6,4 20,12 6,20" />';
+        } else {
+          pauseLabel.textContent = 'Pause';
+          pauseIcon.innerHTML = '<rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" />';
+        }
+      }
+
+      function replay() {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        currentTime = 0.0;
+        isPaused = false;
+        isFinished = false;
+        lastTimestamp = null;
+        updatePauseUI();
+        render(0.0);
+        rafId = requestAnimationFrame(tick);
+      }
+
+      function togglePause() {
+        if (isFinished) {
+          replay();
+          return;
+        }
+        isPaused = !isPaused;
+        updatePauseUI();
+        if (!isPaused) {
+          lastTimestamp = null;
+          rafId = requestAnimationFrame(tick);
+        } else if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      }
+
+      function setTheme(theme) {
+        phoneScreen.setAttribute('data-theme', theme);
+        themeLightBtn.classList.toggle('active', theme === 'light');
+        themeRoyalBtn.classList.toggle('active', theme === 'royal');
+      }
+
+      // =========================================================================
+      // Event Listeners
+      // =========================================================================
+      replayBtn.addEventListener('click', replay);
+      pauseBtn.addEventListener('click', togglePause);
+
+      themeLightBtn.addEventListener('click', function () {
+        setTheme('light');
+      });
+
+      themeRoyalBtn.addEventListener('click', function () {
+        setTheme('royal');
+      });
+
+      scrubber.addEventListener('input', function () {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        isPaused = true;
+        isFinished = false;
+        currentTime = parseFloat(scrubber.value) || 0;
+        updatePauseUI();
+        render(currentTime);
+      });
+
+      // Auto-play smoothly on page load
+      window.addEventListener('load', replay);
+    })();
+  </script>
+</body>
+</html>

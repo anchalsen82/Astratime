@@ -95,6 +95,9 @@ export function loadSubjects(): Record<SubjectKey, SubjectInfo> {
 }
 
 export function saveSubjects(subjects: Record<SubjectKey, SubjectInfo>): void {
+  if (!subjects || typeof subjects !== 'object' || Object.keys(subjects).length === 0) {
+    return;
+  }
   try {
     localStorage.setItem(SUBJECTS_KEY, JSON.stringify(subjects));
   } catch {
@@ -117,6 +120,9 @@ export function loadSchedule(): ClassSession[][] {
 }
 
 export function saveSchedule(schedule: ClassSession[][]): void {
+  if (!Array.isArray(schedule) || schedule.length < 5 || schedule.length > 7) {
+    return;
+  }
   try {
     localStorage.setItem(SCHEDULE_KEY, JSON.stringify(normalizeSchedule(schedule)));
   } catch {

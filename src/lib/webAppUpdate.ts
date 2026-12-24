@@ -1,3 +1,6 @@
+import { compareVersionNames } from './appUpdate';
+import { clearNativeWebCache } from './nativeBridge';
+
 export interface WebVersionManifest {
   buildId: string;
   versionName: string;
@@ -19,7 +22,6 @@ export const CURRENT_VERSION_CODE: number =
   typeof __KLU_VERSION_CODE__ !== 'undefined' ? __KLU_VERSION_CODE__ : 1;
 
 const UPDATE_QUERY_PARAM = '_v';
-export const JUST_UPDATED_SESSION_KEY = 'klu-time-just-updated-build';
 
 let pendingUpdateSW: ((reloadPage?: boolean) => Promise<void>) | null = null;
 let swRefreshDetected = false;
@@ -41,8 +43,11 @@ export function stripUpdateQueryParam(): void {
   if (typeof window === 'undefined') return;
   try {
     const url = new URL(window.location.href);
-    if (!url.searchParams.has(UPDATE_QUERY_PARAM)) return;
+    const hasV = url.searchParams.has(UPDATE_QUERY_PARAM);
+    const hasT = url.searchParams.has('_t');
+    if (!hasV && !hasT) return;
     url.searchParams.delete(UPDATE_QUERY_PARAM);
+    url.searchParams.delete('_t');
     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
   } catch {
     // ignore URL errors
@@ -215,18 +220,18 @@ function describeFetchError(errorKind: ManifestFetchAttempt['errorKind'], status
     return "You're offline. Connect to Wi-Fi or mobile data and tap Retry Update.";
   }
   if (errorKind === 'timeout') {
-    return 'The update server took too long to respond. Tap Retry Update, or continue with your saved app until it reconnects.';
+    return 'The update server took too long to respond. Please check your connection and tap Retry Update.';
   }
   if (errorKind === 'http' && status) {
     if (status === 404) {
-      return 'The update server endpoint is temporarily unavailable (404). Tap Retry Update, or continue with your saved app.';
+      return 'The update server endpoint is temporarily unavailable (404). Please tap Retry Update.';
     }
     if (status >= 500) {
-      return `The update server is temporarily unavailable (${status}). Tap Retry Update, or continue with your saved app.`;
+      return `The update server is temporarily unavailable (${status}). Please tap Retry Update.`;
     }
-    return `The update server returned an unexpected response (${status}). Tap Retry Update, or continue with your saved app.`;
+    return `The update server returned an unexpected response (${status}). Please tap Retry Update.`;
   }
-  return 'Could not connect to the update server right now (network or SSL error). Tap Retry Update, or continue with your saved app.';
+  return 'Could not connect to the update server right now (network or SSL error). Please check your connection and tap Retry Update.';
 }
 
 async function waitForServiceWorkerUpdate(reg: ServiceWorkerRegistration, timeoutMs = 6000): Promise<void> {
@@ -386,8 +391,23 @@ async function streamDownloadAsset(
  */
 export async function applyWebAppUpdate(
   targetBuildId?: string,
-  onProgress?: (progress: WebUpdateProgress) => void
+  onProgress?: (progress: WebUpdateProgress) => void,
+  requiredVersionName?: string,
+  requiredBuildId?: string
 ): Promise<ApplyWebUpdateResult> {
+  const requiresNewerSemver = Boolean(
+    requiredVersionName &&
+      requiredVersionName.trim() &&
+      requiredVersionName.trim().toLowerCase() !== 'latest' &&
+      compareVersionNames(CURRENT_VERSION_NAME, requiredVersionName) < 0
+  );
+  const requiresDifferentBuild = Boolean(
+    requiredBuildId &&
+      requiredBuildId.trim() &&
+      requiredBuildId.trim() !== 'dev' &&
+      CURRENT_BUILD_ID !== 'dev' &&
+      CURRENT_BUILD_ID !== requiredBuildId.trim()
+  );
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return {
       ok: false,
@@ -434,6 +454,13 @@ export async function applyWebAppUpdate(
           const localEntryJs = getCurrentPageEntryScriptPath();
 
           if (remoteEntryJs && localEntryJs && remoteEntryJs === localEntryJs) {
+            if (requiresNewerSemver || requiresDifferentBuild) {
+              return {
+                ok: false,
+                serverUnavailable: true,
+                error: `A newer version${requiredVersionName ? ` (v${requiredVersionName.replace(/^v/i, '')})` : ''} has been published, but your device is still receiving an older copy. Please wait a moment and tap Retry Update.`,
+              };
+            }
             return {
               ok: true,
               alreadyLatest: true,
@@ -444,7 +471,7 @@ export async function applyWebAppUpdate(
             const derivedId = `bundle-${remoteEntryJs.split('/').pop()?.replace(/\.js$/i, '') || Date.now()}`;
             verified = {
               buildId: derivedId,
-              versionName: 'latest',
+              versionName: requiredVersionName?.trim() || 'latest',
               builtAt: new Date().toISOString(),
               source: 'manifest',
             };
@@ -469,9 +496,15 @@ export async function applyWebAppUpdate(
     };
   }
 
-  // Self-heal: if this host's live server is ALREADY serving our exact running build,
-  // do not loop endlessly trying to download a nonexistent ghost build ID.
   if (isRunningBuildVerified(CURRENT_BUILD_ID, verified.buildId)) {
+    if (requiresNewerSemver || requiresDifferentBuild) {
+      return {
+        ok: false,
+        serverUnavailable: true,
+        verifiedManifest: verified,
+        error: `A newer version${requiredVersionName ? ` (v${requiredVersionName.replace(/^v/i, '')})` : ''} has been published, but the update server is still serving v${CURRENT_VERSION_NAME}. Please wait a moment and tap Retry Update.`,
+      };
+    }
     return {
       ok: true,
       alreadyLatest: true,
@@ -504,7 +537,7 @@ export async function applyWebAppUpdate(
           ok: false,
           serverUnavailable: htmlCheck.status === 404 || htmlCheck.status >= 500,
           verifiedManifest: verified,
-          error: `The new version could not be downloaded (${htmlCheck.status}). Tap Retry Update, or continue with your saved app.`,
+          error: `The new version could not be downloaded (${htmlCheck.status}). Please tap Retry Update.`,
         };
       }
       htmlText = await htmlCheck.text();
@@ -513,7 +546,7 @@ export async function applyWebAppUpdate(
           ok: false,
           serverUnavailable: true,
           verifiedManifest: verified,
-          error: 'The downloaded update appears incomplete. Tap Retry Update, or continue with your saved app.',
+          error: 'The downloaded update appears incomplete. Please tap Retry Update.',
         };
       }
     } catch (err) {
@@ -523,8 +556,8 @@ export async function applyWebAppUpdate(
         serverUnavailable: true,
         verifiedManifest: verified,
         error: isTimeout
-          ? 'Download timed out. Check your connection and tap Retry Update, or continue with your saved app.'
-          : 'Connection dropped while downloading the update. Tap Retry Update, or continue with your saved app.',
+          ? 'Download timed out. Check your connection and tap Retry Update.'
+          : 'Connection dropped while downloading the update. Please check your connection and tap Retry Update.',
       };
     } finally {
       window.clearTimeout(timer);
@@ -600,7 +633,12 @@ export async function applyWebAppUpdate(
       const keys = await window.caches.keys();
       await Promise.all(
         keys
-          .filter((k) => k.startsWith('workbox-precache') || k === 'klu-static-runtime')
+          .filter(
+            (k) =>
+              k.startsWith('workbox-precache') ||
+              k === 'klu-static-runtime' ||
+              k === 'klu-html-nav'
+          )
           .map((k) => window.caches.delete(k).catch(() => false))
       );
     } catch {
@@ -608,30 +646,26 @@ export async function applyWebAppUpdate(
     }
   }
 
+  // Also wipe Android WebView HTTP cache so the reload always pulls fresh assets.
+  clearNativeWebCache();
+
   onProgress?.({
     stage: 'reloading',
     progress: 100,
     downloadedBytes: 0,
     totalBytes: 0,
-    message: 'Update complete',
+    message: 'Restarting app…',
   });
 
   if (typeof window !== 'undefined') {
-    try {
-      window.sessionStorage.setItem(
-        JUST_UPDATED_SESSION_KEY,
-        verified.buildId || targetBuildId || 'latest'
-      );
-    } catch {
-      // ignore storage errors
-    }
-    await new Promise((resolve) => window.setTimeout(resolve, 1200));
+    await new Promise((resolve) => window.setTimeout(resolve, 250));
     try {
       const url = new URL(window.location.href);
       url.searchParams.set(
         UPDATE_QUERY_PARAM,
         verified.buildId || targetBuildId || String(Date.now())
       );
+      url.searchParams.set('_t', String(Date.now()));
       window.location.replace(url.toString());
     } catch {
       window.location.reload();

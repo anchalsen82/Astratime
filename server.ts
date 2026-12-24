@@ -562,6 +562,7 @@ async function startServer() {
           if (
             base === 'index.html' ||
             base === 'version.json' ||
+            base === 'firebase-config.json' ||
             base === 'sw.js' ||
             base === 'manifest.webmanifest' ||
             /^workbox-.*\.js$/.test(base)

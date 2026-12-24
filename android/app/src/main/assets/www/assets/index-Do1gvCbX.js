@@ -11551,7 +11551,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 	});
 };
 // ../../@vite-plugin-pwa/virtual:pwa-register
-var auto = true;
+var auto = false;
 var autoDestroy = false;
 function registerSW(options = {}) {
 	const { immediate = false, onNeedReload, onNeedRefresh, onOfflineReady, onRegistered, onRegisteredSW, onRegisterError } = options;
@@ -11885,21 +11885,6 @@ var CircleAlert = createLucideIcon("circle-alert", [
 		key: "4dfq90"
 	}]
 ]);
-/**
-* @license lucide-react v0.546.0 - ISC
-*
-* This source code is licensed under the ISC license.
-* See the LICENSE file in the root directory of this source tree.
-*/
-var CircleCheck = createLucideIcon("circle-check", [["circle", {
-	cx: "12",
-	cy: "12",
-	r: "10",
-	key: "1mglay"
-}], ["path", {
-	d: "m9 12 2 2 4-4",
-	key: "dzmm74"
-}]]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -12725,8 +12710,8 @@ var DEFAULT_SCHEDULE = [
 		"9 10 A 8609,10 11 B 8609,11 12 C 8609,12 13 L -,13 14 D 8609,15 17 I 7209",
 		"9 10 D 8609,10 11 C 8401,11 12 C 8609,12 13 A 8609,13 14 L -,14 15 X -,15 17 C 8401 L",
 		"9 10 D 8609,10 12 A 8301-B L,12 13 L -,13 14 A 8606,15 17 X -"
-	].map((dayStr, dayIndex) => dayStr.split(",").map((token) => {
-		const [startStr, endStr, subjectKey, roomToken, labFlag] = token.split(" ");
+	].map((dayStr, dayIndex) => dayStr.split(",").map((entry) => {
+		const [startStr, endStr, subjectKey, roomStr, labFlag] = entry.split(" ");
 		const startHour = Number(startStr);
 		const endHour = Number(endStr);
 		return {
@@ -12735,7 +12720,7 @@ var DEFAULT_SCHEDULE = [
 			startHour,
 			endHour,
 			subjectKey,
-			room: roomToken === "-" ? "" : roomToken,
+			room: roomStr === "-" ? "" : roomStr,
 			isLab: Boolean(labFlag)
 		};
 	})),
@@ -12751,52 +12736,52 @@ function sortScheduleDay(sessions) {
 	return [...sessions].sort((a, b) => a.startHour - b.startHour || a.endHour - b.endHour);
 }
 function cloneDefaultSubjects() {
-	const out = {};
-	for (const [k, v] of Object.entries(DEFAULT_SUBJECTS)) out[k] = { ...v };
-	return out;
+	const copy = {};
+	for (const [k, v] of Object.entries(DEFAULT_SUBJECTS)) copy[k] = { ...v };
+	return copy;
 }
 function cloneDefaultSchedule() {
-	return DEFAULT_SCHEDULE.map((day) => day.map((s) => ({ ...s })));
+	return DEFAULT_SCHEDULE.map((day) => day.map((session) => ({ ...session })));
 }
 function normalizeSchedule(raw) {
 	if (!Array.isArray(raw)) return cloneDefaultSchedule();
 	return Array.from({ length: 7 }, (_, dayIndex) => {
 		const day = raw[dayIndex];
 		if (!Array.isArray(day)) return [];
-		return sortScheduleDay(day.filter(isValidClassSession).map((s) => ({
-			...s,
+		return sortScheduleDay(day.filter(isValidClassSession).map((session) => ({
+			...session,
 			dayIndex,
-			room: typeof s.room === "string" ? s.room.trim() : "",
-			isLab: Boolean(s.isLab)
+			room: typeof session.room === "string" ? session.room.trim() : "",
+			isLab: Boolean(session.isLab)
 		})));
 	});
 }
 function getDayEntriesWithGaps(schedule, subjects, dayIndex) {
 	const daySessions = sortScheduleDay((schedule[dayIndex] ?? []).filter((s) => isValidClassSession(s) && Boolean(subjects[s.subjectKey])));
-	const out = [];
+	const entries = [];
 	for (let i = 0; i < daySessions.length; i++) {
-		const curr = daySessions[i];
+		const current = daySessions[i];
 		if (i > 0) {
 			const prev = daySessions[i - 1];
-			if (curr.startHour > prev.endHour) out.push({
+			if (current.startHour > prev.endHour) entries.push({
 				id: `free-${dayIndex}-${prev.endHour}`,
 				dayIndex,
 				startHour: prev.endHour,
-				endHour: curr.startHour,
+				endHour: current.startHour,
 				isFree: true
 			});
 		}
-		out.push(curr);
+		entries.push(current);
 	}
-	return out;
+	return entries;
 }
 function getScheduleHourRange(schedule) {
 	let minHour = 9;
 	let maxHour = 17;
-	for (const day of schedule) for (const s of day) {
-		if (!isValidClassSession(s)) continue;
-		if (s.startHour < minHour) minHour = Math.floor(s.startHour);
-		if (s.endHour > maxHour) maxHour = Math.ceil(s.endHour);
+	for (const day of schedule) for (const session of day) {
+		if (!isValidClassSession(session)) continue;
+		if (session.startHour < minHour) minHour = Math.floor(session.startHour);
+		if (session.endHour > maxHour) maxHour = Math.ceil(session.endHour);
 	}
 	return {
 		minHour: Math.max(0, minHour),
@@ -12826,43 +12811,43 @@ function getWeekdayIndex(date) {
 function getSessionTitle(session, subjects, customNames) {
 	const subject = subjects[session.subjectKey];
 	if (!subject) return "Unknown Subject";
-	const base = customNames[session.subjectKey]?.trim() || subject.code;
-	return session.isLab ? `${base} Lab` : base;
+	const name = customNames[session.subjectKey]?.trim() || subject.code;
+	return session.isLab ? `${name} Lab` : name;
 }
 function getDurationLabel(startHour, endHour) {
 	const diff = endHour - startHour;
 	return diff === 1 ? "1 hr" : `${diff} hrs`;
 }
-function formatCountdown(totalSeconds) {
-	if (totalSeconds <= 0) return "0m 00s";
-	const hours = Math.floor(totalSeconds / 3600);
-	const minutes = Math.floor(totalSeconds % 3600 / 60);
-	const seconds = totalSeconds % 60;
-	if (hours > 0) return `${hours}h ${String(minutes).padStart(2, "0")}m`;
-	return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+function formatCountdown(seconds) {
+	if (seconds <= 0) return "0m 00s";
+	const hrs = Math.floor(seconds / 3600);
+	const mins = Math.floor(seconds % 3600 / 60);
+	const secs = seconds % 60;
+	if (hrs > 0) return `${hrs}h ${String(mins).padStart(2, "0")}m`;
+	return `${mins}m ${String(secs).padStart(2, "0")}s`;
 }
 function getDayStats(schedule, subjects, dayIndex) {
-	const daySessions = sortScheduleDay((schedule[dayIndex] ?? []).filter((s) => isValidClassSession(s) && Boolean(subjects[s.subjectKey])));
-	const classes = daySessions.filter((s) => !subjects[s.subjectKey]?.isBreak);
+	const sessions = sortScheduleDay((schedule[dayIndex] ?? []).filter((s) => isValidClassSession(s) && Boolean(subjects[s.subjectKey])));
+	const classes = sessions.filter((s) => !subjects[s.subjectKey]?.isBreak);
 	return {
-		totalSessions: daySessions.length,
+		totalSessions: sessions.length,
 		classCount: classes.length,
 		labCount: classes.filter((s) => s.isLab).length,
 		totalHours: classes.reduce((sum, s) => sum + (s.endHour - s.startHour), 0),
-		firstStart: daySessions.length > 0 ? daySessions[0].startHour : null,
-		lastEnd: daySessions.length > 0 ? daySessions[daySessions.length - 1].endHour : null
+		firstStart: sessions.length > 0 ? sessions[0].startHour : null,
+		lastEnd: sessions.length > 0 ? sessions[sessions.length - 1].endHour : null
 	};
 }
 function getSubjectStats(subjectKey, subjects, schedule) {
 	const subject = subjects[subjectKey];
-	const matching = schedule.flat().filter((s) => s.subjectKey === subjectKey);
-	const lectureHours = matching.filter((s) => !s.isLab).reduce((sum, s) => sum + (s.endHour - s.startHour), 0);
-	const labHours = matching.filter((s) => s.isLab).reduce((sum, s) => sum + (s.endHour - s.startHour), 0);
-	const rooms = Array.from(new Set(matching.map((s) => s.room).filter(Boolean)));
-	const days = Array.from(new Set(matching.map((s) => s.dayIndex))).sort((a, b) => a - b);
+	const sessions = schedule.flat().filter((s) => s.subjectKey === subjectKey);
+	const lectureHours = sessions.filter((s) => !s.isLab).reduce((sum, s) => sum + (s.endHour - s.startHour), 0);
+	const labHours = sessions.filter((s) => s.isLab).reduce((sum, s) => sum + (s.endHour - s.startHour), 0);
+	const rooms = Array.from(new Set(sessions.map((s) => s.room).filter(Boolean)));
+	const days = Array.from(new Set(sessions.map((s) => s.dayIndex))).sort((a, b) => a - b);
 	return {
 		subject,
-		sessionCount: matching.length,
+		sessionCount: sessions.length,
 		weeklyHours: lectureHours + labHours,
 		lectureHours,
 		labHours,
@@ -12870,24 +12855,24 @@ function getSubjectStats(subjectKey, subjects, schedule) {
 		days
 	};
 }
-function findNextWeekdaySession(schedule, subjects, startDayIndex, currentMinutes, includeLunch = true, workingDays = DEFAULT_WORKING_DAYS) {
-	const safeDay = startDayIndex >= 0 && startDayIndex <= 6 ? startDayIndex : getWeekdayIndex(/* @__PURE__ */ new Date());
-	if (isDayWorking(safeDay, workingDays)) {
-		const todayMatch = sortScheduleDay((schedule[safeDay] ?? []).filter((s) => isValidClassSession(s) && Boolean(subjects[s.subjectKey]))).find((s) => s.startHour * 60 > currentMinutes && (includeLunch || !subjects[s.subjectKey]?.isBreak));
-		if (todayMatch) return {
-			session: todayMatch,
+function findNextWeekdaySession(schedule, subjects, fromDayIndex, currentMinutesOfDay, includeLunch = true, workingDays = DEFAULT_WORKING_DAYS) {
+	const startDay = fromDayIndex >= 0 && fromDayIndex <= 6 ? fromDayIndex : getWeekdayIndex(/* @__PURE__ */ new Date());
+	if (isDayWorking(startDay, workingDays)) {
+		const todayNext = sortScheduleDay((schedule[startDay] ?? []).filter((s) => isValidClassSession(s) && Boolean(subjects[s.subjectKey]))).find((s) => s.startHour * 60 > currentMinutesOfDay && (includeLunch || !subjects[s.subjectKey]?.isBreak));
+		if (todayNext) return {
+			session: todayNext,
 			dayOffset: 0,
-			minutesUntil: todayMatch.startHour * 60 - currentMinutes
+			minutesUntil: todayNext.startHour * 60 - currentMinutesOfDay
 		};
 	}
 	for (let offset = 1; offset <= 7; offset++) {
-		const dayIdx = (safeDay + offset) % 7;
-		if (!isDayWorking(dayIdx, workingDays)) continue;
-		const match = sortScheduleDay((schedule[dayIdx] ?? []).filter((s) => isValidClassSession(s) && Boolean(subjects[s.subjectKey]))).find((s) => includeLunch || !subjects[s.subjectKey]?.isBreak);
-		if (match) return {
-			session: match,
+		const candidateDay = (startDay + offset) % 7;
+		if (!isDayWorking(candidateDay, workingDays)) continue;
+		const first = sortScheduleDay((schedule[candidateDay] ?? []).filter((s) => isValidClassSession(s) && Boolean(subjects[s.subjectKey]))).find((s) => includeLunch || !subjects[s.subjectKey]?.isBreak);
+		if (first) return {
+			session: first,
 			dayOffset: offset,
-			minutesUntil: offset * 1440 + match.startHour * 60 - currentMinutes
+			minutesUntil: offset * 1440 + first.startHour * 60 - currentMinutesOfDay
 		};
 	}
 	return null;
@@ -12911,10 +12896,10 @@ function generateICS(schedule, subjects, leadMinutes, customNames, meta = DEFAUL
 		].filter(Boolean).join(" ")}`
 	];
 	const monday = new Date(now);
-	const diffToMonday = (now.getDay() + 6) % 7;
-	monday.setDate(now.getDate() - diffToMonday);
+	const diffToMon = (now.getDay() + 6) % 7;
+	monday.setDate(now.getDate() - diffToMon);
 	monday.setHours(0, 0, 0, 0);
-	const byDayCodes = [
+	const byDay = [
 		"MO",
 		"TU",
 		"WE",
@@ -12926,14 +12911,12 @@ function generateICS(schedule, subjects, leadMinutes, customNames, meta = DEFAUL
 	schedule.flat().forEach((session) => {
 		if (!isValidClassSession(session) || !isDayWorking(session.dayIndex, workingDays)) return;
 		const subject = subjects[session.subjectKey];
-		if (!subject) return;
-		if (!includeLunch && subject.isBreak) return;
-		if (mutedSubjects.includes(session.subjectKey)) return;
-		const eventDate = new Date(monday);
-		eventDate.setDate(monday.getDate() + session.dayIndex);
-		const y = eventDate.getFullYear();
-		const m = pad2(eventDate.getMonth() + 1);
-		const d = pad2(eventDate.getDate());
+		if (!subject || !includeLunch && subject.isBreak || mutedSubjects.includes(session.subjectKey)) return;
+		const date = new Date(monday);
+		date.setDate(monday.getDate() + session.dayIndex);
+		const y = date.getFullYear();
+		const m = pad2(date.getMonth() + 1);
+		const d = pad2(date.getDate());
 		const dtStart = `${y}${m}${d}T${pad2(session.startHour)}0000`;
 		const dtEnd = `${y}${m}${d}T${pad2(session.endHour)}0000`;
 		const title = getSessionTitle(session, subjects, customNames);
@@ -12943,9 +12926,13 @@ function generateICS(schedule, subjects, leadMinutes, customNames, meta = DEFAUL
 			subject.teacher ? `Faculty: ${subject.teacher}` : "",
 			session.room ? `Room: ${session.room}` : ""
 		].filter(Boolean);
-		lines.push("BEGIN:VEVENT", `UID:klutime-${session.id}@timetable.local`, `DTSTART:${dtStart}`, `DTEND:${dtEnd}`, `RRULE:FREQ=WEEKLY;BYDAY=${byDayCodes[session.dayIndex]}`, `SUMMARY:${title}`, session.room ? `LOCATION:Room ${session.room}` : "", descParts.length > 0 ? `DESCRIPTION:${descParts.join("\\n")}` : "", "BEGIN:VALARM", `TRIGGER:-PT${leadMinutes}M`, "ACTION:DISPLAY", `DESCRIPTION:${title}${session.room ? ` in Room ${session.room}` : ""} starts in ${leadMinutes} minutes`, "END:VALARM");
-		if (alertAtStart) lines.push("BEGIN:VALARM", "TRIGGER:PT0M", "ACTION:DISPLAY", `DESCRIPTION:${title}${session.room ? ` in Room ${session.room}` : ""} is starting now`, "END:VALARM");
-		lines.push("END:VEVENT");
+		lines.push("BEGIN:VEVENT", `UID:klutime-${session.id}@timetable.local`, `DTSTART:${dtStart}`, `DTEND:${dtEnd}`, `RRULE:FREQ=WEEKLY;BYDAY=${byDay[session.dayIndex]}`, `SUMMARY:${title}`, session.room ? `LOCATION:Room ${session.room}` : "", descParts.length > 0 ? `DESCRIPTION:${descParts.join("\\n")}` : "", "BEGIN:VALARM", `TRIGGER:-PT${leadMinutes}M`, "ACTION:DISPLAY", `DESCRIPTION:${title}${session.room ? ` in Room ${session.room}` : ""} starts in ${leadMinutes} minutes`, "END:VALARM", ...alertAtStart ? [
+			"BEGIN:VALARM",
+			"TRIGGER:PT0M",
+			"ACTION:DISPLAY",
+			`DESCRIPTION:${title}${session.room ? ` in Room ${session.room}` : ""} is starting now`,
+			"END:VALARM"
+		] : [], "END:VEVENT");
 	});
 	lines.push("END:VCALENDAR");
 	return lines.filter(Boolean).join("\r");
@@ -13008,6 +12995,7 @@ function loadSubjects() {
 	}
 }
 function saveSubjects(subjects) {
+	if (!subjects || typeof subjects !== "object" || Object.keys(subjects).length === 0) return;
 	try {
 		localStorage.setItem(SUBJECTS_KEY, JSON.stringify(subjects));
 	} catch {}
@@ -13024,6 +13012,7 @@ function loadSchedule() {
 	}
 }
 function saveSchedule(schedule) {
+	if (!Array.isArray(schedule) || schedule.length < 5 || schedule.length > 7) return;
 	try {
 		localStorage.setItem(SCHEDULE_KEY, JSON.stringify(normalizeSchedule(schedule)));
 	} catch {}
@@ -15087,11 +15076,254 @@ var SubjectsView = ({ meta, subjects, schedule, settings, customNames, subjectNo
 		})]
 	});
 };
+// src/lib/appUpdate.ts
+var APP_PACKAGE_NAME = "com.astratime.app";
+var APP_VERSION_NAME = "1.0.36";
+/** Compares dotted numeric version strings (e.g. "1.0.0" vs "1.1.0"). */
+function compareVersionNames(current, latest) {
+	const parse = (v) => v.trim().replace(/^v/i, "").split(".").map((part) => {
+		const match = part.match(/^\d+/);
+		return match ? Number(match[0]) : 0;
+	});
+	const a = parse(current);
+	const b = parse(latest);
+	const maxLen = Math.max(a.length, b.length);
+	for (let i = 0; i < maxLen; i++) {
+		const av = a[i] ?? 0;
+		const bv = b[i] ?? 0;
+		if (av !== bv) return av < bv ? -1 : 1;
+	}
+	return 0;
+}
+// src/lib/nativeBridge.ts
+function isNativeAndroid() {
+	try {
+		return typeof window !== "undefined" && Boolean(window.AstraTimeNative?.isNative());
+	} catch {
+		return false;
+	}
+}
+function getNativeAlarmStatus() {
+	if (!isNativeAndroid()) return null;
+	try {
+		const raw = window.AstraTimeNative.getAlarmStatus();
+		const parsed = JSON.parse(raw);
+		return {
+			isNative: true,
+			exactAlarmAllowed: Boolean(parsed.exactAlarmAllowed),
+			notificationsAllowed: Boolean(parsed.notificationsAllowed),
+			batteryOptimizationIgnored: Boolean(parsed.batteryOptimizationIgnored)
+		};
+	} catch {
+		return null;
+	}
+}
+function buildNativeAlarmPayload(schedule, subjects, settings, customNames, _academicCalendars = [], workingDays = DEFAULT_WORKING_DAYS, dayOrderConfig = DEFAULT_DAY_ORDER_CONFIG, referenceDate = /* @__PURE__ */ new Date()) {
+	const alarms = [];
+	const safeDuration = Math.max(60, Math.round(settings.alertDurationSeconds || 60));
+	for (let offset = 0; offset < 7; offset++) {
+		const date = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate() + offset);
+		const dayIndex = (date.getDay() + 6) % 7;
+		let scheduleDayIndex = dayIndex;
+		if (dayOrderConfig.enabled) {
+			const res = resolveDayOrderForDate(dayOrderConfig, toLocalDateKey(date));
+			if (!res.isWorkingDay || res.timetableDayIndex === null) continue;
+			scheduleDayIndex = res.timetableDayIndex;
+		} else if (!isDayWorking(dayIndex, workingDays)) continue;
+		const daySessions = sortScheduleDay(schedule[scheduleDayIndex] ?? []);
+		for (const session of daySessions) {
+			if (!isValidClassSession(session)) continue;
+			const subject = subjects[session.subjectKey];
+			if (!subject) continue;
+			if (!settings.includeLunch && subject.isBreak) continue;
+			if (settings.mutedSubjects.includes(session.subjectKey)) continue;
+			const titleName = getSessionTitle(session, subjects, customNames);
+			const roomText = session.room ? ` · Room ${session.room}` : "";
+			const startMinute = session.startHour * 60;
+			if (settings.leadMinutes > 0) alarms.push({
+				id: `pre-${dayIndex}-${session.id}`,
+				dayIndex,
+				triggerMinute: startMinute - settings.leadMinutes,
+				title: `Get ready · ${titleName}`,
+				body: `Starts in ${settings.leadMinutes} min${roomText}`,
+				isStartAlert: false
+			});
+			if (settings.alertAtStart) alarms.push({
+				id: `start-${dayIndex}-${session.id}`,
+				dayIndex,
+				triggerMinute: startMinute,
+				title: `Starting now · ${titleName}`,
+				body: `Class is starting now${roomText}`,
+				isStartAlert: true
+			});
+		}
+	}
+	return {
+		enabled: settings.enabled,
+		soundEnabled: settings.soundEnabled,
+		vibrationEnabled: settings.vibrationEnabled,
+		alarmTone: settings.alarmTone ?? "loud",
+		durationSeconds: safeDuration,
+		alarms
+	};
+}
+function syncNativeAlarms(schedule, subjects, settings, customNames, academicCalendars = [], workingDays = DEFAULT_WORKING_DAYS, dayOrderConfig = DEFAULT_DAY_ORDER_CONFIG) {
+	if (!isNativeAndroid()) return false;
+	try {
+		const payload = buildNativeAlarmPayload(schedule, subjects, settings, customNames, academicCalendars, workingDays, dayOrderConfig);
+		window.AstraTimeNative.syncAlarms(JSON.stringify(payload));
+		return true;
+	} catch {
+		return false;
+	}
+}
+function stopNativeAlarm() {
+	if (!isNativeAndroid()) return;
+	try {
+		window.AstraTimeNative.stopActiveAlarm();
+	} catch {}
+}
+function triggerNativeTestAlarm(title, body, settings) {
+	if (!isNativeAndroid()) return false;
+	try {
+		window.AstraTimeNative.triggerTestAlarm(title, body, Math.max(60, Math.round(settings.alertDurationSeconds || 60)), settings.soundEnabled, settings.vibrationEnabled, settings.alarmTone ?? "loud");
+		return true;
+	} catch {
+		return false;
+	}
+}
+function requestNativeExactAlarmPermission() {
+	try {
+		window.AstraTimeNative?.requestExactAlarmPermission();
+	} catch {}
+}
+function requestNativeNotificationPermission() {
+	try {
+		window.AstraTimeNative?.requestNotificationPermission();
+	} catch {}
+}
+function requestNativeBatteryExemption() {
+	try {
+		window.AstraTimeNative?.requestBatteryOptimizationExemption();
+	} catch {}
+}
+function getNativeAppInfo() {
+	const fallback = {
+		isNative: false,
+		packageName: APP_PACKAGE_NAME,
+		versionCode: 37,
+		versionName: APP_VERSION_NAME,
+		canInstallPackages: false,
+		hasCachedApk: false
+	};
+	if (!isNativeAndroid()) return fallback;
+	try {
+		const raw = window.AstraTimeNative?.getAppInfo?.();
+		if (!raw) return {
+			...fallback,
+			isNative: true
+		};
+		const parsed = JSON.parse(raw);
+		const requiredVersionName = typeof parsed.requiredVersionName === "string" && parsed.requiredVersionName.trim() ? parsed.requiredVersionName.trim() : void 0;
+		const requiredVersionCode = typeof parsed.requiredVersionCode === "number" && Number.isFinite(parsed.requiredVersionCode) && parsed.requiredVersionCode > 0 ? Math.round(parsed.requiredVersionCode) : void 0;
+		return {
+			isNative: true,
+			packageName: typeof parsed.packageName === "string" && parsed.packageName.trim() ? parsed.packageName.trim() : APP_PACKAGE_NAME,
+			versionCode: typeof parsed.versionCode === "number" && Number.isFinite(parsed.versionCode) ? Math.max(1, Math.round(parsed.versionCode)) : 37,
+			versionName: typeof parsed.versionName === "string" && parsed.versionName.trim() ? parsed.versionName.trim() : APP_VERSION_NAME,
+			canInstallPackages: Boolean(parsed.canInstallPackages),
+			hasCachedApk: Boolean(parsed.hasCachedApk),
+			...requiredVersionName ? { requiredVersionName } : {},
+			...requiredVersionCode ? { requiredVersionCode } : {}
+		};
+	} catch {
+		return {
+			...fallback,
+			isNative: true
+		};
+	}
+}
+function setNativeUpdateLock(locked) {
+	if (!isNativeAndroid()) return;
+	try {
+		window.AstraTimeNative?.setUpdateLock?.(Boolean(locked));
+	} catch {}
+}
+function saveNativeRequiredVersion(versionName, versionCode = 0) {
+	if (!isNativeAndroid()) return;
+	try {
+		window.AstraTimeNative?.saveRequiredVersion?.(versionName, Math.max(0, Math.round(versionCode)));
+	} catch {}
+}
+function getNativeRequiredVersion() {
+	if (!isNativeAndroid()) return null;
+	try {
+		const raw = window.AstraTimeNative?.getRequiredVersion?.();
+		if (!raw) return null;
+		const parsed = JSON.parse(raw);
+		const versionName = typeof parsed.versionName === "string" ? parsed.versionName.trim() : "";
+		const versionCode = typeof parsed.versionCode === "number" && Number.isFinite(parsed.versionCode) ? Math.max(0, Math.round(parsed.versionCode)) : 0;
+		const buildId = typeof parsed.buildId === "string" ? parsed.buildId.trim() : "";
+		const builtAt = typeof parsed.builtAt === "string" ? parsed.builtAt.trim() : "";
+		if (!versionName && versionCode <= 0 && !buildId) return null;
+		return {
+			versionName,
+			versionCode,
+			buildId,
+			builtAt
+		};
+	} catch {
+		return null;
+	}
+}
+function clearNativeRequiredVersionIfInstalled() {
+	if (!isNativeAndroid()) return false;
+	try {
+		return Boolean(window.AstraTimeNative?.clearRequiredVersionIfInstalled?.());
+	} catch {
+		return false;
+	}
+}
+function subscribeNativeVersionLock(listener) {
+	if (typeof window === "undefined") return () => {};
+	const handler = (payload) => {
+		try {
+			const parsed = JSON.parse(payload);
+			const versionName = typeof parsed.versionName === "string" ? parsed.versionName.trim() : "";
+			const versionCode = typeof parsed.versionCode === "number" && Number.isFinite(parsed.versionCode) ? Math.max(0, Math.round(parsed.versionCode)) : 0;
+			const buildId = typeof parsed.buildId === "string" ? parsed.buildId.trim() : "";
+			const builtAt = typeof parsed.builtAt === "string" ? parsed.builtAt.trim() : "";
+			if (!versionName && versionCode <= 0 && !buildId) return;
+			listener({
+				versionName,
+				versionCode,
+				buildId,
+				builtAt
+			});
+		} catch {}
+	};
+	window.__kluNativeVersionLock = handler;
+	return () => {
+		if (window.__kluNativeVersionLock === handler) delete window.__kluNativeVersionLock;
+	};
+}
+function reportNativeRunningWebVersion(versionName, buildId) {
+	if (!isNativeAndroid()) return;
+	try {
+		window.AstraTimeNative?.reportRunningWebVersion?.(versionName, buildId);
+	} catch {}
+}
+function clearNativeWebCache() {
+	if (!isNativeAndroid()) return;
+	try {
+		window.AstraTimeNative?.clearWebCache?.();
+	} catch {}
+}
 // src/lib/webAppUpdate.ts
-var CURRENT_BUILD_ID = "1.0.4-my0ah3r0";
-var CURRENT_VERSION_NAME = "1.0.4";
+var CURRENT_BUILD_ID = "1.0.36-my1le0zz";
+var CURRENT_BUILD_TIME = "2026-12-24T13:23:22.127Z";
+var CURRENT_VERSION_NAME = "1.0.36";
 var UPDATE_QUERY_PARAM = "_v";
-var JUST_UPDATED_SESSION_KEY = "klu-time-just-updated-build";
 var swRefreshDetected = false;
 function markSwRefreshDetected() {
 	swRefreshDetected = true;
@@ -15104,8 +15336,11 @@ function stripUpdateQueryParam() {
 	if (typeof window === "undefined") return;
 	try {
 		const url = new URL(window.location.href);
-		if (!url.searchParams.has(UPDATE_QUERY_PARAM)) return;
+		const hasV = url.searchParams.has(UPDATE_QUERY_PARAM);
+		const hasT = url.searchParams.has("_t");
+		if (!hasV && !hasT) return;
 		url.searchParams.delete(UPDATE_QUERY_PARAM);
+		url.searchParams.delete("_t");
 		window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
 	} catch {}
 }
@@ -15238,13 +15473,13 @@ function getCurrentPageEntryScriptPath() {
 }
 function describeFetchError(errorKind, status) {
 	if (errorKind === "offline") return "You're offline. Connect to Wi-Fi or mobile data and tap Retry Update.";
-	if (errorKind === "timeout") return "The update server took too long to respond. Tap Retry Update, or continue with your saved app until it reconnects.";
+	if (errorKind === "timeout") return "The update server took too long to respond. Please check your connection and tap Retry Update.";
 	if (errorKind === "http" && status) {
-		if (status === 404) return "The update server endpoint is temporarily unavailable (404). Tap Retry Update, or continue with your saved app.";
-		if (status >= 500) return `The update server is temporarily unavailable (${status}). Tap Retry Update, or continue with your saved app.`;
-		return `The update server returned an unexpected response (${status}). Tap Retry Update, or continue with your saved app.`;
+		if (status === 404) return "The update server endpoint is temporarily unavailable (404). Please tap Retry Update.";
+		if (status >= 500) return `The update server is temporarily unavailable (${status}). Please tap Retry Update.`;
+		return `The update server returned an unexpected response (${status}). Please tap Retry Update.`;
 	}
-	return "Could not connect to the update server right now (network or SSL error). Tap Retry Update, or continue with your saved app.";
+	return "Could not connect to the update server right now (network or SSL error). Please check your connection and tap Retry Update.";
 }
 function extractEntryAssetUrls(html) {
 	const urls = /* @__PURE__ */ new Set();
@@ -15306,7 +15541,9 @@ async function streamDownloadAsset(assetUrl, onChunk) {
 * NOTE: This function NEVER clears the pending mandatory update record! Completion
 * is ONLY verified on the next boot when CURRENT_BUILD_ID strictly matches the target.
 */
-async function applyWebAppUpdate(targetBuildId, onProgress) {
+async function applyWebAppUpdate(targetBuildId, onProgress, requiredVersionName, requiredBuildId) {
+	const requiresNewerSemver = Boolean(requiredVersionName && requiredVersionName.trim() && requiredVersionName.trim().toLowerCase() !== "latest" && compareVersionNames("1.0.36", requiredVersionName) < 0);
+	const requiresDifferentBuild = Boolean(requiredBuildId && requiredBuildId.trim() && requiredBuildId.trim() !== "dev" && "1.0.36-my1le0zz" !== requiredBuildId.trim());
 	if (typeof navigator !== "undefined" && navigator.onLine === false) return {
 		ok: false,
 		error: "You're offline. Connect to Wi-Fi or mobile data and tap Retry Update."
@@ -15339,14 +15576,21 @@ async function applyWebAppUpdate(targetBuildId, onProgress) {
 				if (candidateHtml && candidateHtml.includes("<div id=\"root\">")) {
 					const remoteEntryJs = extractEntryAssetUrls(candidateHtml).find((u) => u.endsWith(".js")) || null;
 					const localEntryJs = getCurrentPageEntryScriptPath();
-					if (remoteEntryJs && localEntryJs && remoteEntryJs === localEntryJs) return {
-						ok: true,
-						alreadyLatest: true
-					};
+					if (remoteEntryJs && localEntryJs && remoteEntryJs === localEntryJs) {
+						if (requiresNewerSemver || requiresDifferentBuild) return {
+							ok: false,
+							serverUnavailable: true,
+							error: `A newer version${requiredVersionName ? ` (v${requiredVersionName.replace(/^v/i, "")})` : ""} has been published, but your device is still receiving an older copy. Please wait a moment and tap Retry Update.`
+						};
+						return {
+							ok: true,
+							alreadyLatest: true
+						};
+					}
 					if (remoteEntryJs) {
 						verified = {
 							buildId: `bundle-${remoteEntryJs.split("/").pop()?.replace(/\.js$/i, "") || Date.now()}`,
-							versionName: "latest",
+							versionName: requiredVersionName?.trim() || "latest",
 							builtAt: (/* @__PURE__ */ new Date()).toISOString(),
 							source: "manifest"
 						};
@@ -15367,11 +15611,19 @@ async function applyWebAppUpdate(targetBuildId, onProgress) {
 			error: describeFetchError(primaryAttempt.errorKind, primaryAttempt.status)
 		};
 	}
-	if (isRunningBuildVerified("1.0.4-my0ah3r0", verified.buildId)) return {
-		ok: true,
-		alreadyLatest: true,
-		verifiedManifest: verified
-	};
+	if (isRunningBuildVerified("1.0.36-my1le0zz", verified.buildId)) {
+		if (requiresNewerSemver || requiresDifferentBuild) return {
+			ok: false,
+			serverUnavailable: true,
+			verifiedManifest: verified,
+			error: `A newer version${requiredVersionName ? ` (v${requiredVersionName.replace(/^v/i, "")})` : ""} has been published, but the update server is still serving v${CURRENT_VERSION_NAME}. Please wait a moment and tap Retry Update.`
+		};
+		return {
+			ok: true,
+			alreadyLatest: true,
+			verifiedManifest: verified
+		};
+	}
 	onProgress?.({
 		stage: "downloading",
 		progress: 12,
@@ -15395,14 +15647,14 @@ async function applyWebAppUpdate(targetBuildId, onProgress) {
 				ok: false,
 				serverUnavailable: htmlCheck.status === 404 || htmlCheck.status >= 500,
 				verifiedManifest: verified,
-				error: `The new version could not be downloaded (${htmlCheck.status}). Tap Retry Update, or continue with your saved app.`
+				error: `The new version could not be downloaded (${htmlCheck.status}). Please tap Retry Update.`
 			};
 			htmlText = await htmlCheck.text();
 			if (!htmlText || !htmlText.includes("<div id=\"root\">")) return {
 				ok: false,
 				serverUnavailable: true,
 				verifiedManifest: verified,
-				error: "The downloaded update appears incomplete. Tap Retry Update, or continue with your saved app."
+				error: "The downloaded update appears incomplete. Please tap Retry Update."
 			};
 		} catch (err) {
 			const isTimeout = err instanceof Error && err.name === "AbortError";
@@ -15410,7 +15662,7 @@ async function applyWebAppUpdate(targetBuildId, onProgress) {
 				ok: false,
 				serverUnavailable: true,
 				verifiedManifest: verified,
-				error: isTimeout ? "Download timed out. Check your connection and tap Retry Update, or continue with your saved app." : "Connection dropped while downloading the update. Tap Retry Update, or continue with your saved app."
+				error: isTimeout ? "Download timed out. Check your connection and tap Retry Update." : "Connection dropped while downloading the update. Please check your connection and tap Retry Update."
 			};
 		} finally {
 			window.clearTimeout(timer);
@@ -15463,23 +15715,22 @@ async function applyWebAppUpdate(targetBuildId, onProgress) {
 	} catch {}
 	if (typeof window !== "undefined" && "caches" in window) try {
 		const keys = await window.caches.keys();
-		await Promise.all(keys.filter((k) => k.startsWith("workbox-precache") || k === "klu-static-runtime").map((k) => window.caches.delete(k).catch(() => false)));
+		await Promise.all(keys.filter((k) => k.startsWith("workbox-precache") || k === "klu-static-runtime" || k === "klu-html-nav").map((k) => window.caches.delete(k).catch(() => false)));
 	} catch {}
+	clearNativeWebCache();
 	onProgress?.({
 		stage: "reloading",
 		progress: 100,
 		downloadedBytes: 0,
 		totalBytes: 0,
-		message: "Update complete"
+		message: "Restarting app…"
 	});
 	if (typeof window !== "undefined") {
-		try {
-			window.sessionStorage.setItem(JUST_UPDATED_SESSION_KEY, verified.buildId || targetBuildId || "latest");
-		} catch {}
-		await new Promise((resolve) => window.setTimeout(resolve, 1200));
+		await new Promise((resolve) => window.setTimeout(resolve, 250));
 		try {
 			const url = new URL(window.location.href);
 			url.searchParams.set(UPDATE_QUERY_PARAM, verified.buildId || targetBuildId || String(Date.now()));
+			url.searchParams.set("_t", String(Date.now()));
 			window.location.replace(url.toString());
 		} catch {
 			window.location.reload();
@@ -15496,297 +15747,6 @@ async function triggerServiceWorkerUpdateCheck() {
 	try {
 		await (await navigator.serviceWorker.getRegistration())?.update();
 	} catch {}
-}
-// src/lib/appUpdate.ts
-var APP_PACKAGE_NAME = "com.astratime.app";
-var APP_VERSION_NAME = "1.0.4";
-var MAX_VERSION_CODE = 999999;
-var MAX_RELEASE_NOTES_LENGTH = 1500;
-var APP_UPDATE_CACHE_KEY = "24s20-app-update-config";
-var DEFAULT_APP_UPDATE_CONFIG = {
-	enabled: true,
-	latestVersionCode: 5,
-	latestVersionName: APP_VERSION_NAME,
-	downloadUrl: "",
-	releaseNotes: "",
-	mandatory: true
-};
-/** Validates that a URL is empty or a safe public HTTPS URL (no whitespace, localhost, or private IP literals). */
-function isValidHttpsDownloadUrl(rawUrl, allowEmpty = true) {
-	const trimmed = rawUrl.trim();
-	if (!trimmed) return allowEmpty;
-	if (trimmed.length > 512 || /\s/.test(trimmed)) return false;
-	if (!/^https:\/\/[^\s]+$/i.test(trimmed)) return false;
-	try {
-		const parsed = new URL(trimmed);
-		if (parsed.protocol !== "https:") return false;
-		const host = parsed.hostname.toLowerCase();
-		if (!host) return false;
-		if (host === "localhost" || host.endsWith(".local") || host.endsWith(".localhost") || host === "0.0.0.0" || host === "::1" || host === "[::1]") return false;
-		const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-		if (ipv4) {
-			const a = Number(ipv4[1]);
-			const b = Number(ipv4[2]);
-			if (a === 10 || a === 127 || a === 0) return false;
-			if (a === 169 && b === 254) return false;
-			if (a === 192 && b === 168) return false;
-			if (a === 172 && b >= 16 && b <= 31) return false;
-		}
-		if (host.startsWith("[fc") || host.startsWith("[fd") || host.startsWith("[fe80")) return false;
-		return true;
-	} catch {
-		return false;
-	}
-}
-function sanitizeAppUpdateConfig(raw) {
-	if (!raw || typeof raw !== "object") return { ...DEFAULT_APP_UPDATE_CONFIG };
-	const parsedCode = typeof raw.latestVersionCode === "number" && Number.isFinite(raw.latestVersionCode) ? Math.round(raw.latestVersionCode) : 5;
-	const latestVersionCode = Math.max(1, Math.min(MAX_VERSION_CODE, parsedCode));
-	const latestVersionName = typeof raw.latestVersionName === "string" && raw.latestVersionName.trim().length > 0 ? raw.latestVersionName.trim().slice(0, 40) : APP_VERSION_NAME;
-	const rawUrl = typeof raw.downloadUrl === "string" ? raw.downloadUrl.trim() : "";
-	const downloadUrl = isValidHttpsDownloadUrl(rawUrl, true) ? rawUrl.slice(0, 512) : "";
-	const releaseNotes = typeof raw.releaseNotes === "string" ? raw.releaseNotes.trim().slice(0, MAX_RELEASE_NOTES_LENGTH) : "";
-	return {
-		enabled: typeof raw.enabled === "boolean" ? raw.enabled : true,
-		latestVersionCode,
-		latestVersionName,
-		downloadUrl,
-		releaseNotes,
-		mandatory: true
-	};
-}
-/** Compares dotted numeric version strings (e.g. "1.0.0" vs "1.1.0"). */
-function compareVersionNames(current, latest) {
-	const parse = (v) => v.trim().replace(/^v/i, "").split(".").map((part) => {
-		const match = part.match(/^\d+/);
-		return match ? Number(match[0]) : 0;
-	});
-	const a = parse(current);
-	const b = parse(latest);
-	const maxLen = Math.max(a.length, b.length);
-	for (let i = 0; i < maxLen; i++) {
-		const av = a[i] ?? 0;
-		const bv = b[i] ?? 0;
-		if (av !== bv) return av < bv ? -1 : 1;
-	}
-	return 0;
-}
-/**
-* Determines whether a newer APK release is available for the currently installed version.
-* Uses Android versionCode as the authoritative signal so installed updates never re-trigger.
-*/
-function isUpdateAvailable(installed, config) {
-	if (!config.enabled) return false;
-	if (!config.downloadUrl || !isValidHttpsDownloadUrl(config.downloadUrl, false)) return false;
-	if (config.latestVersionCode > installed.versionCode) return true;
-	if (config.latestVersionCode === installed.versionCode && compareVersionNames(installed.versionName, config.latestVersionName) < 0) return true;
-	return false;
-}
-function loadCachedAppUpdateConfig() {
-	try {
-		const raw = localStorage.getItem(APP_UPDATE_CACHE_KEY);
-		if (!raw) return { ...DEFAULT_APP_UPDATE_CONFIG };
-		return sanitizeAppUpdateConfig(JSON.parse(raw));
-	} catch {
-		return { ...DEFAULT_APP_UPDATE_CONFIG };
-	}
-}
-function saveCachedAppUpdateConfig(config) {
-	try {
-		localStorage.setItem(APP_UPDATE_CACHE_KEY, JSON.stringify(sanitizeAppUpdateConfig(config)));
-	} catch {}
-}
-function formatBytes(bytes) {
-	if (!Number.isFinite(bytes) || bytes <= 0) return "0 KB";
-	if (bytes < 1048576) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-	return `${(bytes / 1048576).toFixed(1)} MB`;
-}
-function splitReleaseNotesLines(notes) {
-	return notes.split(/\r?\n/).map((line) => line.replace(/^[\s•\-*]+/, "").trim()).filter(Boolean);
-}
-// src/lib/nativeBridge.ts
-function isNativeAndroid() {
-	try {
-		return typeof window !== "undefined" && Boolean(window.AstraTimeNative?.isNative());
-	} catch {
-		return false;
-	}
-}
-function getNativeAlarmStatus() {
-	if (!isNativeAndroid()) return null;
-	try {
-		const raw = window.AstraTimeNative.getAlarmStatus();
-		const parsed = JSON.parse(raw);
-		return {
-			isNative: true,
-			exactAlarmAllowed: Boolean(parsed.exactAlarmAllowed),
-			notificationsAllowed: Boolean(parsed.notificationsAllowed),
-			batteryOptimizationIgnored: Boolean(parsed.batteryOptimizationIgnored)
-		};
-	} catch {
-		return null;
-	}
-}
-function buildNativeAlarmPayload(schedule, subjects, settings, customNames, _academicCalendars = [], workingDays = DEFAULT_WORKING_DAYS, dayOrderConfig = DEFAULT_DAY_ORDER_CONFIG, referenceDate = /* @__PURE__ */ new Date()) {
-	const alarms = [];
-	const safeDuration = Math.max(60, Math.round(settings.alertDurationSeconds || 60));
-	for (let offset = 0; offset < 7; offset++) {
-		const date = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate() + offset);
-		const dayIndex = (date.getDay() + 6) % 7;
-		let scheduleDayIndex = dayIndex;
-		if (dayOrderConfig.enabled) {
-			const res = resolveDayOrderForDate(dayOrderConfig, toLocalDateKey(date));
-			if (!res.isWorkingDay || res.timetableDayIndex === null) continue;
-			scheduleDayIndex = res.timetableDayIndex;
-		} else if (!isDayWorking(dayIndex, workingDays)) continue;
-		const daySessions = sortScheduleDay(schedule[scheduleDayIndex] ?? []);
-		for (const session of daySessions) {
-			if (!isValidClassSession(session)) continue;
-			const subject = subjects[session.subjectKey];
-			if (!subject) continue;
-			if (!settings.includeLunch && subject.isBreak) continue;
-			if (settings.mutedSubjects.includes(session.subjectKey)) continue;
-			const titleName = getSessionTitle(session, subjects, customNames);
-			const roomText = session.room ? ` · Room ${session.room}` : "";
-			const startMinute = session.startHour * 60;
-			if (settings.leadMinutes > 0) alarms.push({
-				id: `pre-${dayIndex}-${session.id}`,
-				dayIndex,
-				triggerMinute: startMinute - settings.leadMinutes,
-				title: `Get ready · ${titleName}`,
-				body: `Starts in ${settings.leadMinutes} min${roomText}`,
-				isStartAlert: false
-			});
-			if (settings.alertAtStart) alarms.push({
-				id: `start-${dayIndex}-${session.id}`,
-				dayIndex,
-				triggerMinute: startMinute,
-				title: `Starting now · ${titleName}`,
-				body: `Class is starting now${roomText}`,
-				isStartAlert: true
-			});
-		}
-	}
-	return {
-		enabled: settings.enabled,
-		soundEnabled: settings.soundEnabled,
-		vibrationEnabled: settings.vibrationEnabled,
-		alarmTone: settings.alarmTone ?? "loud",
-		durationSeconds: safeDuration,
-		alarms
-	};
-}
-function syncNativeAlarms(schedule, subjects, settings, customNames, academicCalendars = [], workingDays = DEFAULT_WORKING_DAYS, dayOrderConfig = DEFAULT_DAY_ORDER_CONFIG) {
-	if (!isNativeAndroid()) return false;
-	try {
-		const payload = buildNativeAlarmPayload(schedule, subjects, settings, customNames, academicCalendars, workingDays, dayOrderConfig);
-		window.AstraTimeNative.syncAlarms(JSON.stringify(payload));
-		return true;
-	} catch {
-		return false;
-	}
-}
-function stopNativeAlarm() {
-	if (!isNativeAndroid()) return;
-	try {
-		window.AstraTimeNative.stopActiveAlarm();
-	} catch {}
-}
-function triggerNativeTestAlarm(title, body, settings) {
-	if (!isNativeAndroid()) return false;
-	try {
-		window.AstraTimeNative.triggerTestAlarm(title, body, Math.max(60, Math.round(settings.alertDurationSeconds || 60)), settings.soundEnabled, settings.vibrationEnabled, settings.alarmTone ?? "loud");
-		return true;
-	} catch {
-		return false;
-	}
-}
-function requestNativeExactAlarmPermission() {
-	try {
-		window.AstraTimeNative?.requestExactAlarmPermission();
-	} catch {}
-}
-function requestNativeNotificationPermission() {
-	try {
-		window.AstraTimeNative?.requestNotificationPermission();
-	} catch {}
-}
-function requestNativeBatteryExemption() {
-	try {
-		window.AstraTimeNative?.requestBatteryOptimizationExemption();
-	} catch {}
-}
-function getNativeAppInfo() {
-	const fallback = {
-		isNative: false,
-		packageName: APP_PACKAGE_NAME,
-		versionCode: 5,
-		versionName: APP_VERSION_NAME,
-		canInstallPackages: false,
-		hasCachedApk: false
-	};
-	if (!isNativeAndroid()) return fallback;
-	try {
-		const raw = window.AstraTimeNative?.getAppInfo?.();
-		if (!raw) return {
-			...fallback,
-			isNative: true
-		};
-		const parsed = JSON.parse(raw);
-		return {
-			isNative: true,
-			packageName: typeof parsed.packageName === "string" && parsed.packageName.trim() ? parsed.packageName.trim() : APP_PACKAGE_NAME,
-			versionCode: typeof parsed.versionCode === "number" && Number.isFinite(parsed.versionCode) ? Math.max(1, Math.round(parsed.versionCode)) : 5,
-			versionName: typeof parsed.versionName === "string" && parsed.versionName.trim() ? parsed.versionName.trim() : APP_VERSION_NAME,
-			canInstallPackages: Boolean(parsed.canInstallPackages),
-			hasCachedApk: Boolean(parsed.hasCachedApk)
-		};
-	} catch {
-		return {
-			...fallback,
-			isNative: true
-		};
-	}
-}
-function startNativeAppUpdate(downloadUrl, targetVersionCode) {
-	if (!isNativeAndroid() || !window.AstraTimeNative?.startAppUpdate) return false;
-	try {
-		window.AstraTimeNative.startAppUpdate(downloadUrl, Math.round(targetVersionCode));
-		return true;
-	} catch {
-		return false;
-	}
-}
-function requestNativeInstallPermission() {
-	try {
-		window.AstraTimeNative?.requestInstallUnknownAppsPermission?.();
-	} catch {}
-}
-function setNativeUpdateLock(locked) {
-	if (!isNativeAndroid()) return;
-	try {
-		window.AstraTimeNative?.setUpdateLock?.(Boolean(locked));
-	} catch {}
-}
-function subscribeNativeUpdateProgress(listener) {
-	if (typeof window === "undefined") return () => {};
-	const handler = (payload) => {
-		try {
-			const parsed = typeof payload === "string" ? JSON.parse(payload) : payload;
-			if (!parsed || typeof parsed.status !== "string") return;
-			listener({
-				status: parsed.status,
-				progress: typeof parsed.progress === "number" ? parsed.progress : 0,
-				downloadedBytes: typeof parsed.downloadedBytes === "number" ? parsed.downloadedBytes : 0,
-				totalBytes: typeof parsed.totalBytes === "number" ? parsed.totalBytes : 0,
-				message: typeof parsed.message === "string" ? parsed.message : void 0
-			});
-		} catch {}
-	};
-	window.__kluUpdateProgress = handler;
-	return () => {
-		if (window.__kluUpdateProgress === handler) delete window.__kluUpdateProgress;
-	};
 }
 // src/components/AlertsView.tsx
 var LEAD_OPTIONS = [
@@ -19201,144 +19161,343 @@ var SessionDetailModal = ({ session, sessionDate, dayOrderLabel, dayEvents: _day
 		})
 	});
 };
-// src/components/AppUpdateModal.tsx
-var AppUpdateModal = ({ installed, config, progress, onUpdateNow, onOpenInstallSettings }) => {
-	const isBusy = progress?.status === "downloading" || progress?.status === "verifying";
-	const notes = splitReleaseNotesLines(config.releaseNotes);
-	const hasValidUrl = isValidHttpsDownloadUrl(config.downloadUrl, false);
-	const progressPct = progress && progress.progress >= 0 ? Math.min(100, Math.max(0, progress.progress)) : null;
-	const primaryButtonLabel = (() => {
-		if (progress?.status === "downloading") return progressPct !== null ? `Downloading… ${progressPct}%` : "Downloading…";
-		if (progress?.status === "verifying") return "Opening installer…";
-		if (progress?.status === "permission_required" || progress?.status === "ready_to_install") return "Install Update";
-		if (progress?.status === "error") return "Retry Update";
-		return "Update Now";
-	})();
-	return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-		className: "fixed inset-0 z-[9999] flex flex-col justify-between bg-gradient-to-b from-[#4c3291] via-[#40287d] to-[#341f68] text-white select-none overflow-y-auto px-7 sm:px-10 pt-safe pb-safe",
-		role: "alertdialog",
-		"aria-modal": "true",
-		"aria-labelledby": "app-update-title",
-		"aria-describedby": "app-update-desc",
-		children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-			className: "mx-auto flex w-full max-w-sm flex-1 flex-col justify-between py-12 sm:py-16 select-text",
-			children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-				className: "flex flex-1 items-center justify-center py-6",
+// src/components/SplashScreen.tsx
+var VIRTUAL_DURATION = 5;
+var REAL_DURATION_SEC = 1.2;
+var FADE_OUT_MS = 220;
+var DIAL_CIRCUMFERENCE = 113.1;
+function clamp01(v) {
+	return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+function seg(t, start, end) {
+	return clamp01((t - start) / (end - start));
+}
+function lerp(a, b, p) {
+	return a + (b - a) * p;
+}
+function easeOutCubic(x) {
+	return 1 - Math.pow(1 - x, 3);
+}
+function easeOutQuint(x) {
+	return 1 - Math.pow(1 - x, 5);
+}
+function easeInOutQuint(x) {
+	return x < .5 ? 16 * Math.pow(x, 5) : 1 - Math.pow(-2 * x + 2, 5) / 2;
+}
+var SplashScreen = ({ onFinish, hold = false }) => {
+	const [fadingOut, setFadingOut] = import_react.useState(false);
+	const emblemHaloRef = import_react.useRef(null);
+	const rippleOneRef = import_react.useRef(null);
+	const rippleTwoRef = import_react.useRef(null);
+	const emblemAnchorRef = import_react.useRef(null);
+	const emblemShimmerRef = import_react.useRef(null);
+	const calPinsRef = import_react.useRef(null);
+	const dialRingRef = import_react.useRef(null);
+	const hourHandRef = import_react.useRef(null);
+	const minuteHandRef = import_react.useRef(null);
+	const centerPulseRef = import_react.useRef(null);
+	const centerDotRef = import_react.useRef(null);
+	const wordmarkTextRef = import_react.useRef(null);
+	const subtitleTextRef = import_react.useRef(null);
+	const progressTrackRef = import_react.useRef(null);
+	const progressFillRef = import_react.useRef(null);
+	const footerTextRef = import_react.useRef(null);
+	const onFinishRef = import_react.useRef(onFinish);
+	const holdRef = import_react.useRef(hold);
+	const animDoneRef = import_react.useRef(false);
+	const finishStartedRef = import_react.useRef(false);
+	const doneTimerRef = import_react.useRef(null);
+	import_react.useEffect(() => {
+		onFinishRef.current = onFinish;
+	}, [onFinish]);
+	const startExit = import_react.useRef(() => {
+		if (finishStartedRef.current) return;
+		finishStartedRef.current = true;
+		setFadingOut(true);
+		doneTimerRef.current = window.setTimeout(() => {
+			onFinishRef.current();
+		}, FADE_OUT_MS);
+	});
+	import_react.useEffect(() => {
+		holdRef.current = hold;
+		if (!hold && animDoneRef.current) startExit.current();
+	}, [hold]);
+	import_react.useEffect(() => {
+		const renderFrame = (time) => {
+			const emblemIn = easeOutQuint(seg(time, 0, .95));
+			const glideP = easeInOutQuint(seg(time, 1.4, 2.5));
+			const emblemScale = time < 1.4 ? lerp(.82, 1.12, emblemIn) : lerp(1.12, 1, glideP);
+			const emblemY = lerp(14, -22, glideP);
+			if (emblemAnchorRef.current) {
+				emblemAnchorRef.current.style.opacity = easeOutCubic(seg(time, 0, .35)).toFixed(3);
+				emblemAnchorRef.current.style.transform = `translateY(${emblemY.toFixed(2)}px) scale(${emblemScale.toFixed(4)})`;
+			}
+			if (calPinsRef.current) calPinsRef.current.style.opacity = easeOutCubic(seg(time, .25, .7)).toFixed(3);
+			if (dialRingRef.current) {
+				const dialDraw = easeInOutQuint(seg(time, .12, 1.05));
+				dialRingRef.current.style.strokeDashoffset = (DIAL_CIRCUMFERENCE * (1 - dialDraw)).toFixed(2);
+			}
+			const handsVis = easeOutCubic(seg(time, .38, .65));
+			const handsGlide = easeOutQuint(seg(time, .38, 1.35));
+			if (hourHandRef.current) {
+				hourHandRef.current.style.opacity = handsVis.toFixed(3);
+				hourHandRef.current.style.transform = `rotate(${lerp(-250, -90, handsGlide).toFixed(2)}deg)`;
+			}
+			if (minuteHandRef.current) {
+				minuteHandRef.current.style.opacity = handsVis.toFixed(3);
+				minuteHandRef.current.style.transform = `rotate(${lerp(-360, 0, handsGlide).toFixed(2)}deg)`;
+			}
+			const dotIn = easeOutCubic(seg(time, .32, .58));
+			const pulseP = seg(time, .85, 1.4);
+			if (centerDotRef.current) {
+				centerDotRef.current.style.opacity = dotIn.toFixed(3);
+				centerDotRef.current.style.transform = `scale(${(1 + Math.sin(pulseP * Math.PI) * .22).toFixed(3)})`;
+			}
+			if (centerPulseRef.current) {
+				if (pulseP > 0 && pulseP < 1) {
+					centerPulseRef.current.style.opacity = (Math.sin(pulseP * Math.PI) * .6).toFixed(3);
+					centerPulseRef.current.style.transform = `scale(${lerp(.7, 2.2, easeOutCubic(pulseP)).toFixed(3)})`;
+				} else centerPulseRef.current.style.opacity = "0";
+			}
+			if (rippleOneRef.current) {
+				const r1 = seg(time, 1.4, 2.35);
+				if (r1 > 0 && r1 < 1) {
+					const r1Ease = easeOutCubic(r1);
+					rippleOneRef.current.style.opacity = ((1 - r1Ease) * .72).toFixed(3);
+					rippleOneRef.current.style.transform = `translate(-50%, calc(-50% + ${(emblemY - 22).toFixed(1)}px)) scale(${lerp(1.05, 2.15, r1Ease).toFixed(3)})`;
+				} else rippleOneRef.current.style.opacity = "0";
+			}
+			if (rippleTwoRef.current) {
+				const r2 = seg(time, 1.62, 2.5);
+				if (r2 > 0 && r2 < 1) {
+					const r2Ease = easeOutCubic(r2);
+					rippleTwoRef.current.style.opacity = ((1 - r2Ease) * .52).toFixed(3);
+					rippleTwoRef.current.style.transform = `translate(-50%, calc(-50% + ${(emblemY - 22).toFixed(1)}px)) scale(${lerp(1.05, 2.45, r2Ease).toFixed(3)})`;
+				} else rippleTwoRef.current.style.opacity = "0";
+			}
+			if (wordmarkTextRef.current) {
+				const typoP = easeOutQuint(seg(time, 2.5, 3.45));
+				wordmarkTextRef.current.style.opacity = clamp01(typoP * 1.25).toFixed(3);
+				wordmarkTextRef.current.style.transform = `translateY(${lerp(100, 0, typoP).toFixed(2)}%)`;
+				wordmarkTextRef.current.style.filter = `blur(${lerp(6, 0, typoP).toFixed(2)}px)`;
+				wordmarkTextRef.current.style.letterSpacing = `${lerp(.08, -.02, typoP).toFixed(4)}em`;
+			}
+			if (emblemShimmerRef.current) {
+				const shimmerP = seg(time, 2.95, 3.65);
+				if (shimmerP > 0 && shimmerP < 1) {
+					emblemShimmerRef.current.style.opacity = (Math.sin(shimmerP * Math.PI) * .92).toFixed(3);
+					emblemShimmerRef.current.style.transform = `translateX(${lerp(-75, 135, easeInOutQuint(shimmerP)).toFixed(1)}px) skewX(-24deg)`;
+				} else emblemShimmerRef.current.style.opacity = "0";
+			}
+			if (subtitleTextRef.current) {
+				const subP = easeOutQuint(seg(time, 3.25, 4.15));
+				subtitleTextRef.current.style.opacity = subP.toFixed(3);
+				subtitleTextRef.current.style.transform = `translateY(${lerp(8, 0, subP).toFixed(2)}px)`;
+			}
+			if (progressTrackRef.current && progressFillRef.current) {
+				const trackIn = easeOutCubic(seg(time, 3.5, 3.9));
+				const fillP = easeInOutQuint(seg(time, 3.55, 4.92));
+				progressTrackRef.current.style.opacity = trackIn.toFixed(3);
+				progressFillRef.current.style.transform = `scaleX(${fillP.toFixed(4)})`;
+			}
+			if (footerTextRef.current) {
+				const footP = easeOutQuint(seg(time, 3.65, 4.5));
+				footerTextRef.current.style.opacity = footP.toFixed(3);
+				footerTextRef.current.style.transform = `translateY(${lerp(6, 0, footP).toFixed(2)}px)`;
+			}
+			if (emblemHaloRef.current) {
+				const haloIn = easeOutCubic(seg(time, .15, 1.05));
+				const breatheP = seg(time, 3.7, 5);
+				const breathe = Math.sin(breatheP * Math.PI);
+				const haloOpacity = haloIn * (.78 + breathe * .22);
+				const haloScale = .96 + breathe * .08;
+				emblemHaloRef.current.style.opacity = haloOpacity.toFixed(3);
+				emblemHaloRef.current.style.transform = `translate(-50%, calc(-50% + ${(emblemY - 22).toFixed(1)}px)) scale(${haloScale.toFixed(3)})`;
+			}
+		};
+		const reducedMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+		let rafId = null;
+		let fadeTimer = null;
+		if (reducedMotion) {
+			renderFrame(VIRTUAL_DURATION);
+			fadeTimer = window.setTimeout(() => {
+				animDoneRef.current = true;
+				if (!holdRef.current) startExit.current();
+			}, 300);
+			return () => {
+				if (fadeTimer !== null) window.clearTimeout(fadeTimer);
+				if (doneTimerRef.current !== null) window.clearTimeout(doneTimerRef.current);
+			};
+		}
+		renderFrame(0);
+		const startMs = performance.now();
+		const tick = (nowMs) => {
+			const elapsedSec = (nowMs - startMs) / 1e3;
+			const progress = Math.min(1, elapsedSec / REAL_DURATION_SEC);
+			renderFrame(progress * VIRTUAL_DURATION);
+			if (progress < 1) rafId = window.requestAnimationFrame(tick);
+			else {
+				animDoneRef.current = true;
+				if (!holdRef.current) startExit.current();
+			}
+		};
+		rafId = window.requestAnimationFrame(tick);
+		return () => {
+			if (rafId !== null) window.cancelAnimationFrame(rafId);
+			if (fadeTimer !== null) window.clearTimeout(fadeTimer);
+			if (doneTimerRef.current !== null) window.clearTimeout(doneTimerRef.current);
+		};
+	}, []);
+	return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+		className: `fixed inset-0 z-[9990] flex flex-col items-center justify-center overflow-hidden select-none pt-safe pb-safe transition-opacity duration-200 ease-out bg-[radial-gradient(circle_at_50%_42%,#FFFFFF_0%,#F4F8FF_70%,#EEF4FF_100%)] ${fadingOut ? "opacity-0 pointer-events-none" : "opacity-100"}`,
+		"aria-label": "KLU Time",
+		children: [
+			/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				ref: emblemHaloRef,
 				"aria-hidden": "true",
-				children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-					className: "relative h-56 w-56 sm:h-64 sm:w-64",
-					children: [
-						/* @__PURE__ */ import_jsx_runtime.jsx("div", { className: "absolute inset-0 rounded-full bg-[radial-gradient(circle_at_35%_28%,rgba(147,104,232,0.45)_0%,rgba(67,41,132,0.65)_62%,rgba(44,24,96,0.18)_100%)] shadow-[inset_0_2px_22px_rgba(204,180,255,0.22),0_24px_60px_rgba(22,10,54,0.38)]" }),
-						/* @__PURE__ */ import_jsx_runtime.jsx("div", { className: "absolute left-[10%] top-[8%] h-[78%] w-[78%] rounded-full bg-[radial-gradient(circle_at_68%_72%,rgba(139,97,224,0.58)_0%,rgba(62,36,125,0.88)_64%,rgba(40,21,88,0.6)_100%)] shadow-[inset_0_-10px_28px_rgba(182,148,255,0.28),0_16px_36px_rgba(20,9,50,0.42)]" }),
-						/* @__PURE__ */ import_jsx_runtime.jsx("div", { className: "absolute left-[23%] top-[21%] h-[58%] w-[58%] rounded-full bg-[radial-gradient(circle_at_32%_30%,rgba(92,58,176,0.92)_0%,rgba(53,30,108,0.96)_72%,rgba(37,19,80,0.92)_100%)] shadow-[inset_0_3px_18px_rgba(188,158,255,0.25),inset_0_-8px_22px_rgba(24,10,58,0.55),0_12px_28px_rgba(20,9,50,0.4)]" }),
-						/* @__PURE__ */ import_jsx_runtime.jsx("div", { className: "absolute left-[34%] top-[36%] h-[30%] w-[26%] -rotate-12 rounded-[44%] bg-[radial-gradient(circle_at_40%_30%,rgba(74,45,146,0.9)_0%,rgba(42,22,92,0.92)_100%)] shadow-[inset_0_2px_10px_rgba(162,126,242,0.16),0_6px_18px_rgba(18,8,44,0.45)]" })
-					]
-				})
-			}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-				className: "space-y-6",
-				children: [
-					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-						className: "space-y-4",
-						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("h1", {
-							id: "app-update-title",
-							className: "font-display text-[2.75rem] sm:text-5xl font-extrabold tracking-tight leading-[1.05] text-white",
-							children: [
-								/* @__PURE__ */ import_jsx_runtime.jsx("span", {
-									className: "block",
-									children: "New"
-								}),
-								/* @__PURE__ */ import_jsx_runtime.jsx("span", {
-									className: "block",
-									children: "Update"
-								}),
-								/* @__PURE__ */ import_jsx_runtime.jsx("span", {
-									className: "block",
-									children: "Available"
-								})
-							]
-						}), /* @__PURE__ */ import_jsx_runtime.jsxs("p", {
-							id: "app-update-desc",
-							className: "text-[15px] leading-relaxed text-[#dfd5f7]",
-							children: [
-								"A newer version of KLU Time (v",
-								config.latestVersionName,
-								") is available. You are on v",
-								installed.versionName,
-								". Please update now to continue — your saved timetable and notes stay untouched."
-							]
-						})]
-					}),
-					notes.length > 0 && /* @__PURE__ */ import_jsx_runtime.jsx("ul", {
-						className: "max-h-28 overflow-y-auto space-y-1 rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-xs text-[#f0eaff] list-disc list-inside",
-						children: notes.map((line, idx) => /* @__PURE__ */ import_jsx_runtime.jsx("li", { children: line }, `${idx}-${line.slice(0, 12)}`))
-					}),
-					progress && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-						role: "status",
-						className: `rounded-2xl border px-4 py-3 text-xs space-y-2 ${progress.status === "error" ? "border-[#ff9ea8]/35 bg-[#3d1638]/75 text-[#ffd2d7]" : progress.status === "ready_to_install" ? "border-[#8ce99a]/35 bg-[#153b2e]/70 text-[#d3f9d8]" : "border-white/20 bg-white/10 text-white"}`,
+				className: "absolute top-1/2 left-1/2 h-[164px] w-[164px] rounded-full bg-[radial-gradient(circle,rgba(59,130,246,0.25)_0%,rgba(59,130,246,0)_72%)] blur-[22px] pointer-events-none opacity-0 will-change-[transform,opacity] z-[5]"
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				ref: rippleOneRef,
+				"aria-hidden": "true",
+				className: "absolute top-1/2 left-1/2 h-[88px] w-[88px] rounded-[30px] border-[1.5px] border-[rgba(59,130,246,0.35)] pointer-events-none opacity-0 will-change-[transform,opacity] z-[6]"
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				ref: rippleTwoRef,
+				"aria-hidden": "true",
+				className: "absolute top-1/2 left-1/2 h-[88px] w-[88px] rounded-[30px] border-[1.5px] border-[rgba(59,130,246,0.35)] pointer-events-none opacity-0 will-change-[transform,opacity] z-[6]"
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+				className: "relative z-10 flex flex-col items-center justify-center px-7",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					ref: emblemAnchorRef,
+					className: "relative flex h-[88px] w-[88px] items-center justify-center rounded-[26px] bg-[linear-gradient(145deg,#3B82F6_0%,#2563EB_100%)] shadow-[0_18px_36px_-10px_rgba(37,99,235,0.35),inset_0_1.5px_2px_rgba(255,255,255,0.45)] overflow-hidden will-change-[transform,opacity] opacity-0 z-[12]",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+						ref: emblemShimmerRef,
+						"aria-hidden": "true",
+						className: "absolute -top-[35%] left-0 h-[170%] w-[42px] bg-[linear-gradient(90deg,rgba(255,255,255,0)_0%,rgba(255,255,255,0.58)_50%,rgba(255,255,255,0)_100%)] pointer-events-none opacity-0 will-change-[transform,opacity] z-[15]"
+					}), /* @__PURE__ */ import_jsx_runtime.jsxs("svg", {
+						className: "relative h-[56px] w-[56px] overflow-visible z-[14]",
+						viewBox: "0 0 56 56",
+						fill: "none",
+						xmlns: "http://www.w3.org/2000/svg",
+						"aria-hidden": "true",
 						children: [
-							/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-								className: "flex items-start gap-2",
-								children: [progress.status === "error" ? /* @__PURE__ */ import_jsx_runtime.jsx(CircleAlert, {
-									className: "h-4 w-4 shrink-0 mt-0.5",
-									"aria-hidden": "true"
-								}) : progress.status === "ready_to_install" ? /* @__PURE__ */ import_jsx_runtime.jsx(CircleCheck, {
-									className: "h-4 w-4 shrink-0 mt-0.5",
-									"aria-hidden": "true"
-								}) : /* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, {
-									className: "h-4 w-4 shrink-0 mt-0.5 animate-spin",
-									"aria-hidden": "true"
-								}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-									className: "min-w-0 flex-1",
-									children: [/* @__PURE__ */ import_jsx_runtime.jsx("p", {
-										className: "font-medium leading-snug",
-										children: progress.message || (progress.status === "downloading" ? "Downloading update…" : progress.status === "verifying" ? "Verifying APK and opening installer…" : "Ready to install update.")
-									}), progress.status === "downloading" && progress.downloadedBytes > 0 && /* @__PURE__ */ import_jsx_runtime.jsxs("p", {
-										className: "mt-0.5 font-mono text-[11px] tabular-nums opacity-90",
-										children: [formatBytes(progress.downloadedBytes), progress.totalBytes > 0 ? ` / ${formatBytes(progress.totalBytes)}` : ""]
-									})]
+							/* @__PURE__ */ import_jsx_runtime.jsxs("g", {
+								ref: calPinsRef,
+								stroke: "#FFFFFF",
+								strokeWidth: "2.2",
+								strokeLinecap: "round",
+								opacity: "0",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx("line", {
+									x1: "20",
+									y1: "6.5",
+									x2: "20",
+									y2: "11"
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("line", {
+									x1: "36",
+									y1: "6.5",
+									x2: "36",
+									y2: "11"
 								})]
 							}),
-							progress.status === "downloading" && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-								className: "h-1.5 w-full overflow-hidden rounded-full bg-white/20",
-								children: /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-									className: `h-full rounded-full bg-white transition-all duration-200 ${progressPct === null ? "w-1/2 animate-pulse" : ""}`,
-									style: progressPct !== null ? { width: `${progressPct}%` } : void 0
-								})
+							/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+								ref: dialRingRef,
+								cx: "28",
+								cy: "30",
+								r: "18",
+								stroke: "#FFFFFF",
+								strokeWidth: "2.4",
+								strokeLinecap: "round",
+								strokeDasharray: "113.1",
+								strokeDashoffset: "113.1",
+								transform: "rotate(-90 28 30)"
 							}),
-							progress.status === "permission_required" && installed.isNative && /* @__PURE__ */ import_jsx_runtime.jsx("button", {
-								type: "button",
-								onClick: onOpenInstallSettings,
-								className: "font-semibold underline hover:opacity-80",
-								children: "Open Install Unknown Apps settings"
+							/* @__PURE__ */ import_jsx_runtime.jsx("line", {
+								ref: hourHandRef,
+								x1: "28",
+								y1: "30",
+								x2: "28",
+								y2: "20.5",
+								stroke: "#FFFFFF",
+								strokeWidth: "2.6",
+								strokeLinecap: "round",
+								opacity: "0",
+								className: "origin-[28px_30px]"
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("line", {
+								ref: minuteHandRef,
+								x1: "28",
+								y1: "30",
+								x2: "28",
+								y2: "16.5",
+								stroke: "#FFFFFF",
+								strokeWidth: "2.1",
+								strokeLinecap: "round",
+								opacity: "0",
+								className: "origin-[28px_30px]"
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+								ref: centerPulseRef,
+								cx: "28",
+								cy: "30",
+								r: "4.5",
+								stroke: "#FFFFFF",
+								strokeWidth: "1.3",
+								opacity: "0",
+								className: "origin-[28px_30px]"
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+								ref: centerDotRef,
+								cx: "28",
+								cy: "30",
+								r: "2.4",
+								fill: "#FFFFFF",
+								opacity: "0",
+								className: "origin-[28px_30px]"
 							})
 						]
-					}),
-					/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-						className: "pt-2",
-						children: installed.isNative || !hasValidUrl ? /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-							type: "button",
-							autoFocus: true,
-							disabled: isBusy || !hasValidUrl,
-							onClick: onUpdateNow,
-							className: "w-full inline-flex items-center justify-center gap-2.5 rounded-xl bg-white px-6 py-4 text-base font-bold text-[#3c247a] shadow-[0_10px_28px_rgba(18,7,46,0.35)] hover:bg-[#f4efff] active:scale-[0.99] disabled:opacity-75 transition-all min-h-[56px] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/85 focus-visible:ring-offset-2 focus-visible:ring-offset-[#3b2378]",
-							children: [isBusy ? /* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, {
-								className: "h-5 w-5 animate-spin",
-								"aria-hidden": "true"
-							}) : progress?.status === "error" ? /* @__PURE__ */ import_jsx_runtime.jsx(RotateCcw, {
-								className: "h-4 w-4",
-								"aria-hidden": "true"
-							}) : null, /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: primaryButtonLabel })]
-						}) : /* @__PURE__ */ import_jsx_runtime.jsx("a", {
-							href: config.downloadUrl,
-							target: "_blank",
-							rel: "noopener noreferrer",
-							className: "w-full inline-flex items-center justify-center gap-2.5 rounded-xl bg-white px-6 py-4 text-base font-bold text-[#3c247a] shadow-[0_10px_28px_rgba(18,7,46,0.35)] hover:bg-[#f4efff] active:scale-[0.99] transition-all min-h-[56px]",
-							children: /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "Update Now" })
+					})]
+				}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "relative z-[14] mt-2 flex flex-col items-center text-center",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							className: "overflow-hidden px-3 py-1",
+							children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								ref: wordmarkTextRef,
+								className: "inline-flex items-baseline gap-[7px] text-[31px] leading-[1.12] opacity-0 will-change-[transform,opacity,filter,letter-spacing]",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+									className: "font-extrabold text-[#1E293B]",
+									children: "KLU"
+								}), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+									className: "font-medium text-[#2563EB]",
+									children: "Time"
+								})]
+							})
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("p", {
+							ref: subtitleTextRef,
+							className: "mt-2 text-[12px] sm:text-[13px] font-semibold tracking-[0.04em] text-[#475569] opacity-0 will-change-[transform,opacity]",
+							children: "KLU Time – Your Campus, Your Time."
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							ref: progressTrackRef,
+							"aria-hidden": "true",
+							className: "mt-4 h-[2px] w-[112px] overflow-hidden rounded-full bg-[rgba(37,99,235,0.14)] opacity-0 will-change-opacity",
+							children: /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								ref: progressFillRef,
+								className: "h-full w-full origin-left rounded-full bg-[linear-gradient(90deg,#60A5FA_0%,#2563EB_100%)] will-change-transform"
+							})
 						})
-					})
-				]
-			})]
-		})
+					]
+				})]
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsx("p", {
+				ref: footerTextRef,
+				className: "absolute bottom-[30px] left-0 right-0 z-[14] text-center text-[9.5px] font-semibold tracking-[0.24em] text-[#94A3B8] opacity-0 will-change-[transform,opacity] pointer-events-none",
+				children: "KALASALINGAM UNIVERSITY"
+			})
+		]
 	});
 };
 // src/components/UpdateCompleteScreen.tsx
@@ -19398,7 +19557,7 @@ function formatDownloadSize(bytes) {
 	if (bytes < 1048576) return `${Math.round(bytes / 1024)} KB`;
 	return `${(bytes / 1048576).toFixed(1)} MB`;
 }
-var WebUpdateModal = ({ latestManifest, isUpdating, progress = null, isOnline = true, serverUnavailable = false, errorMessage, onUpdateNow, onContinueWithoutServer }) => {
+var WebUpdateModal = ({ latestManifest, isUpdating, progress = null, isOnline = true, errorMessage, onUpdateNow }) => {
 	const builtLabel = (() => {
 		if (!latestManifest?.builtAt) return "";
 		try {
@@ -19416,11 +19575,11 @@ var WebUpdateModal = ({ latestManifest, isUpdating, progress = null, isOnline = 
 	const showOffline = !isOnline && !isUpdating;
 	const pct = progress ? Math.min(100, Math.max(0, Math.round(progress.progress))) : 0;
 	const targetVersionLabel = latestManifest?.versionName && latestManifest.versionName.trim() && latestManifest.versionName.trim().toLowerCase() !== "latest" ? latestManifest.versionName.trim().replace(/^v/i, "") : "";
-	if (isUpdating && (progress?.stage === "reloading" || pct >= 100)) return /* @__PURE__ */ import_jsx_runtime.jsx(UpdateCompleteScreen, { versionName: targetVersionLabel });
 	const buttonLabel = (() => {
 		if (isUpdating) {
 			if (progress?.stage === "downloading") return pct > 0 ? `Downloading… ${pct}%` : "Downloading…";
 			if (progress?.stage === "installing") return "Installing…";
+			if (progress?.stage === "reloading") return "Restarting…";
 			return "Downloading…";
 		}
 		if (hasError || showOffline) return "Retry Update";
@@ -19458,7 +19617,7 @@ var WebUpdateModal = ({ latestManifest, isUpdating, progress = null, isOnline = 
 						className: "space-y-4",
 						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("h1", {
 							id: "web-update-title",
-							className: "font-display text-[2.75rem] sm:text-5xl font-extrabold tracking-tight leading-[1.05] text-white",
+							className: "font-display text-[2.5rem] sm:text-5xl font-extrabold tracking-tight leading-[1.06] text-white",
 							children: [
 								/* @__PURE__ */ import_jsx_runtime.jsx("span", {
 									className: "block",
@@ -19479,12 +19638,12 @@ var WebUpdateModal = ({ latestManifest, isUpdating, progress = null, isOnline = 
 							children: [
 								"A newer version of KLU Time",
 								targetVersionLabel ? ` (v${targetVersionLabel})` : "",
-								" is available",
+								" has been published",
 								builtLabel ? ` · ${builtLabel}` : "",
 								".",
-								targetVersionLabel && targetVersionLabel !== "1.0.4" ? ` You are on v${CURRENT_VERSION_NAME}.` : "",
+								targetVersionLabel && targetVersionLabel !== "1.0.36" ? ` You are currently on v${CURRENT_VERSION_NAME}.` : "",
 								" ",
-								"Please update now to continue using the app. Your saved timetable, notes, and settings stay safe."
+								"You must update to continue using KLU Time. Your saved timetable, notes, and settings stay safe."
 							]
 						})]
 					}),
@@ -19530,7 +19689,7 @@ var WebUpdateModal = ({ latestManifest, isUpdating, progress = null, isOnline = 
 							"aria-hidden": "true"
 						}), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
 							className: "font-medium",
-							children: "You're offline. Connect to Wi-Fi or mobile data to download the required update. This update stays pending until installed."
+							children: "You're offline. Connect to Wi-Fi or mobile data to install the required update. Access stays locked until updated."
 						})]
 					}),
 					hasError && !showOffline && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
@@ -19544,9 +19703,9 @@ var WebUpdateModal = ({ latestManifest, isUpdating, progress = null, isOnline = 
 							children: errorMessage
 						})]
 					}),
-					/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-						className: "pt-2 space-y-3",
-						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+					/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+						className: "pt-2",
+						children: /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 							type: "button",
 							autoFocus: true,
 							disabled: isUpdating,
@@ -19559,12 +19718,7 @@ var WebUpdateModal = ({ latestManifest, isUpdating, progress = null, isOnline = 
 								className: "h-4 w-4",
 								"aria-hidden": "true"
 							}) : null, /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: buttonLabel })]
-						}), serverUnavailable && !isUpdating && onContinueWithoutServer && /* @__PURE__ */ import_jsx_runtime.jsx("button", {
-							type: "button",
-							onClick: onContinueWithoutServer,
-							className: "w-full rounded-xl py-2.5 text-sm font-medium text-[#e6ddff] hover:text-white transition-colors min-h-[44px]",
-							children: "Continue with Saved App"
-						})]
+						})
 					})
 				]
 			})]
@@ -20204,10 +20358,6 @@ function isIE() {
 /** Returns true if we are running in Safari. */
 function isSafari() {
 	return !isNode() && !!navigator.userAgent && navigator.userAgent.includes("Safari") && !navigator.userAgent.includes("Chrome");
-}
-/** Returns true if we are running in Safari or WebKit */
-function isSafariOrWebkit() {
-	return !isNode() && !!navigator.userAgent && (navigator.userAgent.includes("Safari") || navigator.userAgent.includes("WebKit")) && !navigator.userAgent.includes("Chrome");
 }
 /**
 * This method checks if indexedDB is supported by current browser/service worker context
@@ -29756,7 +29906,6 @@ Copyright The Closure Library Authors.
 SPDX-License-Identifier: Apache-2.0
 */
 var Integer;
-var Md5;
 (function() {
 	var h;
 	/** @license
@@ -30172,7 +30321,7 @@ var Md5;
 	m.prototype.digest = m.prototype.A;
 	m.prototype.reset = m.prototype.u;
 	m.prototype.update = m.prototype.v;
-	Md5 = bloom_blob_es2018.Md5 = m;
+	bloom_blob_es2018.Md5 = m;
 	t.prototype.add = t.prototype.add;
 	t.prototype.multiply = t.prototype.j;
 	t.prototype.modulo = t.prototype.B;
@@ -39598,12 +39747,6 @@ function __PRIVATE_isSurrogate(e) {
 	return e.length === t.length && e.every((e, r) => n(e, t[r]));
 }
 /**
-* Returns the immediate lexicographically-following string. This is useful to
-* construct an inclusive range for indexeddb iterators.
-*/ function __PRIVATE_immediateSuccessor(e) {
-	return e + "\0";
-}
-/**
 * @license
 * Copyright 2017 Google LLC
 *
@@ -39986,29 +40129,6 @@ var SortedSetIterator = class {
 		return this.iter.hasNext();
 	}
 };
-/**
-* Compares two sorted sets for equality using their natural ordering. The
-* method computes the intersection and invokes `onAdd` for every element that
-* is in `after` but not `before`. `onRemove` is invoked for every element in
-* `before` but missing from `after`.
-*
-* The method creates a copy of both `before` and `after` and runs in O(n log
-* n), where n is the size of the two lists.
-*
-* @param before - The elements that exist in the original set.
-* @param after - The elements to diff against the original set.
-* @param comparator - The comparator for the elements in before and after.
-* @param onAdd - A function to invoke for every element that is part of `
-* after` but not `before`.
-* @param onRemove - A function to invoke for every element that is part of
-* `before` but not `after`.
-*/
-/**
-* Returns the next element from the iterator or `undefined` if none available.
-*/
-function __PRIVATE_advanceIterator(e) {
-	return e.hasNext() ? e.getNext() : void 0;
-}
 /**
 * @license
 * Copyright 2017 Google LLC
@@ -41825,21 +41945,6 @@ var Nn = "increment";
 var Bn = "__binary__";
 var Ln = { nullValue: "NULL_VALUE" };
 var $n = { mapValue: { fields: { __type__: { stringValue: bn } } } };
-var Un = { mapValue: { fields: {
-	[mn]: { stringValue: pn },
-	[gn]: { arrayValue: {} }
-} } };
-var kn = { mapValue: { fields: { [wn]: { nullValue: "NULL_VALUE" } } } };
-var Qn = { mapValue: { fields: { [bn]: { nullValue: "NULL_VALUE" } } } };
-var qn = { mapValue: { fields: { [Dn]: { stringValue: "" } } } };
-var Kn = { mapValue: { fields: { [On]: { mapValue: { fields: {
-	[Mn]: { integerValue: 0 },
-	[Nn]: { integerValue: 0 }
-} } } } } };
-var Wn = { mapValue: { fields: { [Sn]: { mapValue: { fields: {
-	[xn]: { stringValue: "" },
-	[vn]: { stringValue: "" }
-} } } } } };
 var Gn;
 var jn;
 (jn = Gn || (Gn = {})).Pe = "regexValue", jn.Ie = "bsonObjectIdValue", jn.Re = "int32Value", jn.Ae = "decimal128Value", jn.Ve = "bsonTimestampValue", jn.de = "bsonBinaryValue", jn.fe = "minKeyValue", jn.me = "maxKeyValue", jn.pe = "maxValue", jn.ge = "vectorValue", jn.ye = "serverTimestampValue", jn.we = "regularMapValue";
@@ -42116,9 +42221,6 @@ function __PRIVATE_estimateMapByteSize(e) {
 		t += e.length + __PRIVATE_estimateByteSize(n);
 	}), t;
 }
-function we(e, t) {
-	return { referenceValue: `projects/${e.projectId}/databases/${e.database}/documents/${t.path.canonicalString()}` };
-}
 /** Returns true if `value` is an BooleanValue . */
 /** Returns true if `value` is an IntegerValue . */
 function __PRIVATE_isIntegerValue(e) {
@@ -42182,68 +42284,6 @@ function __PRIVATE_detectMapRepresentation(e) {
 		return t;
 	}
 	return { ...e };
-}
-/** Returns the lowest value for the given value type (inclusive). */ function __PRIVATE_valuesGetLowerBound(e) {
-	if ("nullValue" in e) return Ln;
-	if ("booleanValue" in e) return { booleanValue: false };
-	if ("integerValue" in e || "doubleValue" in e) return { doubleValue: NaN };
-	if ("timestampValue" in e) return { timestampValue: { seconds: Number.MIN_SAFE_INTEGER } };
-	if ("stringValue" in e) return { stringValue: "" };
-	if ("bytesValue" in e) return { bytesValue: "" };
-	if ("referenceValue" in e) return we(DatabaseId.empty(), Ee.empty());
-	if ("geoPointValue" in e) return { geoPointValue: {
-		latitude: -90,
-		longitude: -180
-	} };
-	if ("arrayValue" in e) return { arrayValue: {} };
-	if (!("mapValue" in e)) return ke(35942, { value: e });
-	switch (__PRIVATE_detectMapRepresentation(e)) {
-		case Gn.ge: return Un;
-		case Gn.Ie: return qn;
-		case Gn.Ve: return Kn;
-		case Gn.de: return { bytesValue: "" };
-		case Gn.Pe: return Wn;
-		case Gn.Re:
-		case Gn.Ae: return { doubleValue: NaN };
-		case Gn.fe: return kn;
-		case Gn.me: return Qn;
-		default: return { mapValue: {} };
-	}
-}
-/** Returns the largest value for the given value type (exclusive). */ function __PRIVATE_valuesGetUpperBound(e) {
-	if ("nullValue" in e) return kn;
-	if ("booleanValue" in e) return { doubleValue: NaN };
-	if ("integerValue" in e || "doubleValue" in e) return { timestampValue: { seconds: Number.MIN_SAFE_INTEGER } };
-	if ("timestampValue" in e) return Kn;
-	if ("stringValue" in e) return { bytesValue: "" };
-	if ("bytesValue" in e) return we(DatabaseId.empty(), Ee.empty());
-	if ("referenceValue" in e) return qn;
-	if ("geoPointValue" in e) return Wn;
-	if ("arrayValue" in e) return Un;
-	if (!("mapValue" in e)) return ke(61959, { value: e });
-	switch (__PRIVATE_detectMapRepresentation(e)) {
-		case Gn.ge: return { mapValue: {} };
-		case Gn.Ie: return { geoPointValue: {
-			latitude: -90,
-			longitude: -180
-		} };
-		case Gn.Ve: return { stringValue: "" };
-		case Gn.de: return we(DatabaseId.empty(), Ee.empty());
-		case Gn.Pe: return { arrayValue: {} };
-		case Gn.Re:
-		case Gn.Ae: return { timestampValue: { seconds: Number.MIN_SAFE_INTEGER } };
-		case Gn.fe: return { booleanValue: false };
-		case Gn.me: return $n;
-		default: return Qn;
-	}
-}
-function __PRIVATE_lowerBoundCompare(e, t) {
-	const n = __PRIVATE_valueCompare(e.value, t.value);
-	return 0 !== n ? n : e.inclusive && !t.inclusive ? -1 : !e.inclusive && t.inclusive ? 1 : 0;
-}
-function __PRIVATE_upperBoundCompare(e, t) {
-	const n = __PRIVATE_valueCompare(e.value, t.value);
-	return 0 !== n ? n : e.inclusive && !t.inclusive ? 1 : !e.inclusive && t.inclusive ? -1 : 0;
 }
 /**
 * @license
@@ -42931,9 +42971,6 @@ var oe = class oe extends Filter {
 function __PRIVATE_compositeFilterIsConjunction(e) {
 	return "and" === e.op;
 }
-function __PRIVATE_compositeFilterIsDisjunction(e) {
-	return "or" === e.op;
-}
 /**
 * Returns true if this filter is a conjunction of field filters only. Returns false otherwise.
 */ function __PRIVATE_compositeFilterIsFlatConjunction(e) {
@@ -42960,10 +42997,6 @@ function __PRIVATE_filterEquals(e, t) {
 		if (t instanceof oe && e.op === t.op && e.filters.length === t.filters.length) return e.filters.reduce((e, n, r) => e && __PRIVATE_filterEquals(n, t.filters[r]), true);
 		return false;
 	}(e, t) : void ke(19439);
-}
-function __PRIVATE_compositeFilterWithAddedFilters(e, t) {
-	const n = e.filters.concat(t);
-	return oe.create(n, e.op);
 }
 /** Returns a debug description for `filter`. */ function __PRIVATE_stringifyFilter(e) {
 	return e instanceof pe ? function __PRIVATE_stringifyFieldFilter(e) {
@@ -43266,32 +43299,7 @@ var ut = class {
 		this.indexId = e, this.collectionGroup = t, this.fields = n, this.indexState = r;
 	}
 };
-/** An ID for an index that has not yet been added to persistence.  */
-/** Returns the ArrayContains/ArrayContainsAny segment for this index. */
-function __PRIVATE_fieldIndexGetArraySegment(e) {
-	return e.fields.find((e) => 2 === e.kind);
-}
-/** Returns all directional (ascending/descending) segments for this index. */ function __PRIVATE_fieldIndexGetDirectionalSegments(e) {
-	return e.fields.filter((e) => 2 !== e.kind);
-}
 /** Returns a debug representation of the field index */ ut.UNKNOWN_ID = -1;
-/** An index component consisting of field path and index type.  */
-var dt = class {
-	constructor(e, t) {
-		this.fieldPath = e, this.kind = t;
-	}
-};
-/**
-* Stores the "high water mark" that indicates how updated the Index is for the
-* current user.
-*/ var lt = class lt {
-	constructor(e, t) {
-		this.sequenceNumber = e, this.offset = t;
-	}
-	/** The state of an index that has not yet been backfilled. */ static empty() {
-		return new lt(0, IndexOffset.min());
-	}
-};
 /**
 * Creates an offset that matches all documents with a read time higher than
 * `readTime`.
@@ -43371,115 +43379,6 @@ function __PRIVATE_targetEquals(e, t) {
 }
 function __PRIVATE_targetIsPipelineTarget(e) {
 	return !!e.isCorePipeline;
-}
-function __PRIVATE_targetIsDocumentTarget(e) {
-	return !!e.path && Ee.isDocumentKey(e.path) && null === e.collectionGroup && 0 === e.filters.length;
-}
-/** Returns the field filters that target the given field path. */ function __PRIVATE_targetGetFieldFiltersForPath(e, t) {
-	return e.filters.filter((e) => e instanceof pe && e.field.isEqual(t));
-}
-/**
-* Returns the values that are used in ARRAY_CONTAINS or ARRAY_CONTAINS_ANY
-* filters. Returns `null` if there are no such filters.
-*/
-/**
-* Returns the value to use as the lower bound for ascending index segment at
-* the provided `fieldPath` (or the upper bound for an descending segment).
-*/
-function __PRIVATE_targetGetAscendingBound(e, t, n) {
-	let r = Ln, i = true;
-	for (const n of __PRIVATE_targetGetFieldFiltersForPath(e, t)) {
-		let e = Ln, t = true;
-		switch (n.op) {
-			case "<":
-			case "<=":
-				e = __PRIVATE_valuesGetLowerBound(n.value);
-				break;
-			case "==":
-			case "in":
-			case ">=":
-				e = n.value;
-				break;
-			case ">":
-				e = n.value, t = false;
-				break;
-			case "!=":
-			case "not-in": e = kn;
-		}
-		__PRIVATE_lowerBoundCompare({
-			value: r,
-			inclusive: i
-		}, {
-			value: e,
-			inclusive: t
-		}) < 0 && (r = e, i = t);
-	}
-	if (null !== n) {
-		for (let s = 0; s < e.orderBy.length; ++s) if (e.orderBy[s].field.isEqual(t)) {
-			const e = n.position[s];
-			__PRIVATE_lowerBoundCompare({
-				value: r,
-				inclusive: i
-			}, {
-				value: e,
-				inclusive: n.inclusive
-			}) < 0 && (r = e, i = n.inclusive);
-			break;
-		}
-	}
-	return {
-		value: r,
-		inclusive: i
-	};
-}
-/**
-* Returns the value to use as the upper bound for ascending index segment at
-* the provided `fieldPath` (or the lower bound for a descending segment).
-*/ function __PRIVATE_targetGetDescendingBound(e, t, n) {
-	let r = $n, i = true;
-	for (const n of __PRIVATE_targetGetFieldFiltersForPath(e, t)) {
-		let e = $n, t = true;
-		switch (n.op) {
-			case ">=":
-			case ">":
-				e = __PRIVATE_valuesGetUpperBound(n.value), t = false;
-				break;
-			case "==":
-			case "in":
-			case "<=":
-				e = n.value;
-				break;
-			case "<":
-				e = n.value, t = false;
-				break;
-			case "!=":
-			case "not-in": e = Qn;
-		}
-		__PRIVATE_upperBoundCompare({
-			value: r,
-			inclusive: i
-		}, {
-			value: e,
-			inclusive: t
-		}) > 0 && (r = e, i = t);
-	}
-	if (null !== n) {
-		for (let s = 0; s < e.orderBy.length; ++s) if (e.orderBy[s].field.isEqual(t)) {
-			const e = n.position[s];
-			__PRIVATE_upperBoundCompare({
-				value: r,
-				inclusive: i
-			}, {
-				value: e,
-				inclusive: n.inclusive
-			}) > 0 && (r = e, i = n.inclusive);
-			break;
-		}
-	}
-	return {
-		value: r,
-		inclusive: i
-	};
 }
 /** Returns the number of segments of a perfect index for this target. */
 /**
@@ -43666,11 +43565,7 @@ function __PRIVATE_compareDocs(e, t, n) {
 * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 * See the License for the specific language governing permissions and
 * limitations under the License.
-*/ var ExistenceFilter = class {
-	constructor(e, t) {
-		this.count = e, this.unchangedNames = t;
-	}
-};
+*/
 /**
 * @license
 * Copyright 2017 Google LLC
@@ -43903,13 +43798,6 @@ function __PRIVATE_targetIdSet() {
 * limitations under the License.
 */
 /**
-* The global, singleton instance of TestingHooksSpi.
-*
-* This variable will be `null` in all cases _except_ when running from
-* integration tests that have registered callbacks to be notified of events
-* that happen during the test execution.
-*/ var ar = null;
-/**
 * @license
 * Copyright 2023 Google LLC
 *
@@ -43926,11 +43814,6 @@ function __PRIVATE_targetIdSet() {
 * limitations under the License.
 */
 /**
-* An instance of the Platform's 'TextEncoder' implementation.
-*/ function __PRIVATE_newTextEncoder() {
-	return new TextEncoder();
-}
-/**
 * @license
 * Copyright 2022 Google LLC
 *
@@ -43945,61 +43828,8 @@ function __PRIVATE_targetIdSet() {
 * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 * See the License for the specific language governing permissions and
 * limitations under the License.
-*/ var ur = new Integer([0xffffffff, 0xffffffff], 0);
-function __PRIVATE_getMd5HashValue(e) {
-	const t = __PRIVATE_newTextEncoder().encode(e), n = new Md5();
-	return n.update(t), new Uint8Array(n.digest());
-}
-function __PRIVATE_get64BitUints(e) {
-	const t = new DataView(e.buffer), n = t.getUint32(0, true), r = t.getUint32(4, true), i = t.getUint32(8, true), s = t.getUint32(12, true);
-	return [new Integer([n, r], 0), new Integer([i, s], 0)];
-}
-var BloomFilter = class BloomFilter {
-	constructor(e, t, n) {
-		if (this.bitmap = e, this.padding = t, this.hashCount = n, t < 0 || t >= 8) throw new __PRIVATE_BloomFilterError(`Invalid padding: ${t}`);
-		if (n < 0) throw new __PRIVATE_BloomFilterError(`Invalid hash count: ${n}`);
-		if (e.length > 0 && 0 === this.hashCount) throw new __PRIVATE_BloomFilterError(`Invalid hash count: ${n}`);
-		if (0 === e.length && 0 !== t) throw new __PRIVATE_BloomFilterError(`Invalid padding when bitmap length is 0: ${t}`);
-		this.$e = 8 * e.length - t, this.Ue = Integer.fromNumber(this.$e);
-	}
-	ke(e, t, n) {
-		let r = e.add(t.multiply(Integer.fromNumber(n)));
-		return 1 === r.compare(ur) && (r = new Integer([r.getBits(0), r.getBits(1)], 0)), r.modulo(this.Ue).toNumber();
-	}
-	Qe(e) {
-		return !!(this.bitmap[Math.floor(e / 8)] & 1 << e % 8);
-	}
-	mightContain(e) {
-		if (0 === this.$e) return false;
-		const [n, r] = __PRIVATE_get64BitUints(__PRIVATE_getMd5HashValue(e));
-		for (let e = 0; e < this.hashCount; e++) {
-			const t = this.ke(n, r, e);
-			if (!this.Qe(t)) return false;
-		}
-		return true;
-	}
-	/** Create bloom filter for testing purposes only. */ static create(e, t, n) {
-		const r = e % 8 == 0 ? 0 : 8 - e % 8, i = new Uint8Array(Math.ceil(e / 8)), s = new BloomFilter(i, r, t);
-		return n.forEach((e) => s.insert(e)), s;
-	}
-	insert(e) {
-		if (0 === this.$e) return;
-		const [n, r] = __PRIVATE_get64BitUints(__PRIVATE_getMd5HashValue(e));
-		for (let e = 0; e < this.hashCount; e++) {
-			const t = this.ke(n, r, e);
-			this.qe(t);
-		}
-	}
-	qe(e) {
-		const t = Math.floor(e / 8), n = e % 8;
-		this.bitmap[t] |= 1 << n;
-	}
-};
-var __PRIVATE_BloomFilterError = class extends Error {
-	constructor() {
-		super(...arguments), this.name = "BloomFilterError";
-	}
-};
+*/
+new Integer([0xffffffff, 0xffffffff], 0);
 /**
 * @license
 * Copyright 2017 Google LLC
@@ -44017,44 +43847,6 @@ var __PRIVATE_BloomFilterError = class extends Error {
 * limitations under the License.
 */
 /**
-* An event from the RemoteStore. It is split into targetChanges (changes to the
-* state or the set of documents in our watched targets) and documentUpdates
-* (changes to the actual documents).
-*/ var RemoteEvent = class RemoteEvent {
-	constructor(e, t, n, r, i, s) {
-		this.snapshotVersion = e, this.targetChanges = t, this.targetMismatches = n, this.documentUpdates = r, this.augmentedDocumentUpdates = i, this.resolvedLimboDocuments = s;
-	}
-	/**
-	* HACK: Views require RemoteEvents in order to determine whether the view is
-	* CURRENT, but secondary tabs don't receive remote events. So this method is
-	* used to create a synthesized RemoteEvent that can be used to apply a
-	* CURRENT status change to a View, for queries executed in a different tab.
-	*/
-	static createSynthesizedRemoteEventForCurrentChange(e, t, n) {
-		const r = /* @__PURE__ */ new Map();
-		return r.set(e, TargetChange.createSynthesizedTargetChangeForCurrentChange(e, t, n)), new RemoteEvent(SnapshotVersion.min(), r, new SortedMap(__PRIVATE_primitiveComparator), __PRIVATE_mutableDocumentMap(), __PRIVATE_mutableDocumentMap(), __PRIVATE_documentKeySet());
-	}
-};
-/**
-* A TargetChange specifies the set of changes for a specific target as part of
-* a RemoteEvent. These changes track which documents are added, modified or
-* removed, as well as the target's resume token and whether the target is
-* marked CURRENT.
-* The actual changes *to* documents are not part of the TargetChange since
-* documents may be part of multiple targets.
-*/ var TargetChange = class TargetChange {
-	constructor(e, t, n, r, i) {
-		this.resumeToken = e, this.current = t, this.addedDocuments = n, this.modifiedDocuments = r, this.removedDocuments = i;
-	}
-	/**
-	* This method is used to create a synthesized TargetChanges that can be used to
-	* apply a CURRENT status change to a View (for queries executed in a different
-	* tab) or for new queries (to raise snapshots with correct CURRENT status).
-	*/ static createSynthesizedTargetChangeForCurrentChange(e, t, n) {
-		return new TargetChange(n, t, __PRIVATE_documentKeySet(), __PRIVATE_documentKeySet(), __PRIVATE_documentKeySet());
-	}
-};
-/**
 * @license
 * Copyright 2017 Google LLC
 *
@@ -44071,386 +43863,21 @@ var __PRIVATE_BloomFilterError = class extends Error {
 * limitations under the License.
 */
 /**
-* Represents a changed document and a list of target ids to which this change
-* applies.
+* @license
+* Copyright 2017 Google LLC
 *
-* If document has been deleted NoDocument will be provided.
-*/ var __PRIVATE_DocumentWatchChange = class {
-	constructor(e, t, n, r) {
-		this.Ke = e, this.removedTargetIds = t, this.key = n, this.We = r;
-	}
-};
-var __PRIVATE_ExistenceFilterChange = class {
-	constructor(e, t) {
-		this.targetId = e, this.Ge = t;
-	}
-};
-var __PRIVATE_WatchTargetChange = class {
-	constructor(e, t, n = ByteString.EMPTY_BYTE_STRING, r = null) {
-		this.state = e, this.targetIds = t, this.resumeToken = n, this.cause = r;
-	}
-};
-/** Tracks the internal state of a Watch target. */ var __PRIVATE_TargetState = class {
-	/**
-	* Track the targetId for logging.
-	*/
-	constructor(e) {
-		this.targetId = e, this.je = 0, this.ze = __PRIVATE_snapshotChangesMap(), this.He = ByteString.EMPTY_BYTE_STRING, this.Je = false, this.Ye = true;
-	}
-	/**
-	* Whether this target has been marked 'current'.
-	*
-	* 'Current' has special meaning in the RPC protocol: It implies that the
-	* Watch backend has sent us all changes up to the point at which the target
-	* was added and that the target is consistent with the rest of the watch
-	* stream.
-	*/ get current() {
-		return this.Je;
-	}
-	/** The last resume token sent to us for this target. */ get resumeToken() {
-		return this.He;
-	}
-	/** Whether this target has pending target adds or target removes. */ get Ze() {
-		return 0 !== this.je;
-	}
-	/** Whether we have modified any state that should trigger a snapshot. */ get Xe() {
-		return this.Ye;
-	}
-	/**
-	* Applies the resume token to the TargetChange, but only when it has a new
-	* value. Empty resumeTokens are discarded.
-	*/ et(e) {
-		e.approximateByteSize() > 0 && (this.Ye = true, this.He = e);
-	}
-	/**
-	* Creates a target change from the current set of changes.
-	*
-	* To reset the document changes after raising this snapshot, call
-	* `clearPendingChanges()`.
-	*/ tt() {
-		let e = __PRIVATE_documentKeySet(), t = __PRIVATE_documentKeySet(), n = __PRIVATE_documentKeySet();
-		return this.ze.forEach((r, i) => {
-			switch (i) {
-				case 0:
-					e = e.add(r);
-					break;
-				case 2:
-					t = t.add(r);
-					break;
-				case 1:
-					n = n.add(r);
-					break;
-				default: ke(38017, { changeType: i });
-			}
-		}), new TargetChange(this.He, this.Je, e, t, n);
-	}
-	/**
-	* Resets the document changes and sets `hasPendingChanges` to false.
-	*/ nt() {
-		this.Ye = false, this.ze = __PRIVATE_snapshotChangesMap();
-	}
-	rt(e, t) {
-		this.Ye = true, this.ze = this.ze.insert(e, t);
-	}
-	it(e) {
-		this.Ye = true, this.ze = this.ze.remove(e);
-	}
-	st() {
-		this.je += 1;
-	}
-	_t() {
-		this.je -= 1, __PRIVATE_hardAssert(this.je >= 0, 3241, {
-			je: this.je,
-			targetId: this.targetId
-		});
-	}
-	ot() {
-		this.Ye = true, this.Je = true;
-	}
-};
-var cr = "WatchChangeAggregator";
-/**
-* A helper class to accumulate watch changes into a RemoteEvent.
-*/ var __PRIVATE_WatchChangeAggregator = class {
-	constructor(e) {
-		this.ut = e, this.ct = /* @__PURE__ */ new Map(), this.lt = __PRIVATE_mutableDocumentMap(), this.Et = __PRIVATE_documentTargetMap(), this.ht = __PRIVATE_mutableDocumentMap(), this.Tt = __PRIVATE_documentTargetMap(), this.Pt = new SortedMap(__PRIVATE_primitiveComparator);
-	}
-	/**
-	* Processes and adds the DocumentWatchChange to the current set of changes.
-	*/ It(e) {
-		for (const t of e.Ke) e.We && e.We.isFoundDocument() ? this.Rt(t, e.We) : this.At(t, e.key, e.We);
-		for (const t of e.removedTargetIds) this.At(t, e.key, e.We);
-	}
-	/** Processes and adds the WatchTargetChange to the current set of changes. */ Vt(e) {
-		this.forEachTarget(e, (t) => {
-			const n = this.ct.get(t);
-			if (n) switch (e.state) {
-				case 0:
-					this.dt(t) && n.et(e.resumeToken);
-					break;
-				case 1:
-					n._t(), n.Ze || n.nt(), n.et(e.resumeToken);
-					break;
-				case 2:
-					n._t(), n.Ze || this.removeTarget(t);
-					break;
-				case 3:
-					this.dt(t) && (n.ot(), n.et(e.resumeToken));
-					break;
-				case 4:
-					this.dt(t) && (this.ft(t), n.et(e.resumeToken));
-					break;
-				default: ke(56790, { state: e.state });
-			}
-			else _t(cr, `handleTargetChange received targetChange for untracked target ID (${t}) with state (${e.state})`);
-		});
-	}
-	/**
-	* Iterates over all targetIds that the watch change applies to: either the
-	* targetIds explicitly listed in the change or the targetIds of all currently
-	* active targets.
-	*/ forEachTarget(e, t) {
-		e.targetIds.length > 0 ? e.targetIds.forEach(t) : this.ct.forEach((e, n) => {
-			this.dt(n) && t(n);
-		});
-	}
-	gt(e) {
-		return __PRIVATE_targetIsPipelineTarget(e) ? "documents" === e.getPipelineSourceType() && 1 === e.getPipelineDocuments()?.length : __PRIVATE_targetIsDocumentTarget(e);
-	}
-	/**
-	* Handles existence filters and synthesizes deletes for filter mismatches.
-	* Targets that are invalidated by filter mismatches are added to
-	* `pendingTargetResets`.
-	*/ yt(e) {
-		const t = e.targetId, n = e.Ge.count, r = this.wt(t);
-		if (r) {
-			const i = r.target;
-			if (this.gt(i)) if (0 === n) {
-				const e = new Ee(__PRIVATE_targetIsPipelineTarget(i) ? be.fromString(i.getPipelineDocuments()[0]) : i.path);
-				this.At(t, e, MutableDocument.newNoDocument(e, SnapshotVersion.min()));
-			} else __PRIVATE_hardAssert(1 === n, 20013, "Single document existence filter with count: " + n);
-			else {
-				const r = this.bt(t);
-				if (r !== n) {
-					const n = this.St(e), i = n ? this.xt(n, e, r) : 1;
-					if (0 !== i) {
-						this.ft(t);
-						const e = 2 === i ? "TargetPurposeExistenceFilterMismatchBloom" : "TargetPurposeExistenceFilterMismatch";
-						this.Pt = this.Pt.insert(t, e);
-					}
-					ar?.o(function __PRIVATE_createExistenceFilterMismatchInfoForTestingHooks(e, t, n, r, i) {
-						const s = {
-							localCacheCount: e,
-							existenceFilterCount: t.count,
-							databaseId: n.database,
-							projectId: n.projectId
-						}, _ = t.unchangedNames;
-						_ && (s.bloomFilter = {
-							applied: 0 === i,
-							hashCount: _?.hashCount ?? 0,
-							bitmapLength: _?.bits?.bitmap?.length ?? 0,
-							padding: _?.bits?.padding ?? 0,
-							mightContain: (e) => r?.mightContain(e) ?? false
-						});
-						return s;
-					}(r, e.Ge, this.ut.vt(), n, i));
-					/**
-					* @license
-					* Copyright 2017 Google LLC
-					*
-					* Licensed under the Apache License, Version 2.0 (the "License");
-					* you may not use this file except in compliance with the License.
-					* You may obtain a copy of the License at
-					*
-					*   http://www.apache.org/licenses/LICENSE-2.0
-					*
-					* Unless required by applicable law or agreed to in writing, software
-					* distributed under the License is distributed on an "AS IS" BASIS,
-					* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-					* See the License for the specific language governing permissions and
-					* limitations under the License.
-					*/
-				}
-			}
-		}
-	}
-	/**
-	* Parse the bloom filter from the "unchanged_names" field of an existence
-	* filter.
-	*/ St(e) {
-		const t = e.Ge.unchangedNames;
-		if (!t || !t.bits) return null;
-		const { bits: { bitmap: n = "", padding: r = 0 }, hashCount: i = 0 } = t;
-		let s, _;
-		try {
-			s = __PRIVATE_normalizeByteString(n).toUint8Array();
-		} catch (e) {
-			if (e instanceof __PRIVATE_Base64DecodeError) return ot("Decoding the base64 bloom filter in existence filter failed (" + e.message + "); ignoring the bloom filter and falling back to full re-query."), null;
-			throw e;
-		}
-		try {
-			_ = new BloomFilter(s, r, i);
-		} catch (e) {
-			return ot(e instanceof __PRIVATE_BloomFilterError ? "BloomFilter error: " : "Applying bloom filter failed: ", e), null;
-		}
-		return 0 === _.$e ? null : _;
-	}
-	/**
-	* Apply bloom filter to remove the deleted documents, and return the
-	* application status.
-	*/ xt(e, t, n) {
-		return t.Ge.count === n - this.Dt(e, t.targetId) ? 0 : 2;
-	}
-	/**
-	* Filter out removed documents based on bloom filter membership result and
-	* return number of documents removed.
-	*/ Dt(e, t) {
-		const n = this.ut.getRemoteKeysForTarget(t);
-		let r = 0;
-		return n.forEach((n) => {
-			const i = this.ut.vt(), s = `projects/${i.projectId}/databases/${i.database}/documents/${n.path.canonicalString()}`;
-			e.mightContain(s) || (this.At(t, n, null), r++);
-		}), r;
-	}
-	/**
-	* Converts the currently accumulated state into a remote event at the
-	* provided snapshot version. Resets the accumulated changes before returning.
-	*/ Ct(e) {
-		const t = /* @__PURE__ */ new Map();
-		this.ct.forEach((n, r) => {
-			const i = this.wt(r);
-			if (i) {
-				if (n.current && this.gt(i.target)) {
-					const n = new Ee(__PRIVATE_targetIsPipelineTarget(i.target) ? be.fromString(i.target.getPipelineDocuments()[0]) : i.target.path);
-					this.Ft(n).has(r) || this.Ot(r, n) || this.At(r, n, MutableDocument.newNoDocument(n, e));
-				}
-				n.Xe && (t.set(r, n.tt()), n.nt());
-			}
-		});
-		let n = __PRIVATE_documentKeySet();
-		this.Tt.forEach((e, t) => {
-			let r = true;
-			t.forEachWhile((e) => {
-				const t = this.wt(e);
-				return !t || "TargetPurposeLimboResolution" === t.purpose || (r = false, false);
-			}), r && (n = n.add(e));
-		}), this.lt.forEach((t, n) => n.setReadTime(e)), this.ht.forEach((t, n) => n.setReadTime(e));
-		const r = new RemoteEvent(e, t, this.Pt, this.lt, this.ht, n);
-		return this.lt = __PRIVATE_mutableDocumentMap(), this.Et = __PRIVATE_documentTargetMap(), this.ht = __PRIVATE_mutableDocumentMap(), this.Tt = __PRIVATE_documentTargetMap(), this.Pt = new SortedMap(__PRIVATE_primitiveComparator), r;
-	}
-	/**
-	* Adds the provided document to the internal list of document updates and
-	* its document key to the given target's mapping.
-	*/
-	Rt(e, t) {
-		const n = this.ct.get(e);
-		if (!n || !this.dt(e)) return void _t(cr, `addDocumentToTarget received document for unknown inactive target (${e})`);
-		const r = this.Ot(e, t.key) ? 2 : 0;
-		n.rt(t.key, r), __PRIVATE_targetIsPipelineTarget(this.wt(e).target) && "exact" !== this.wt(e).target.getPipelineFlavor() ? this.ht = this.ht.insert(t.key, t) : this.lt = this.lt.insert(t.key, t), this.Et = this.Et.insert(t.key, this.Ft(t.key).add(e)), this.Tt = this.Tt.insert(t.key, this.Mt(t.key).add(e));
-	}
-	/**
-	* Removes the provided document from the target mapping. If the
-	* document no longer matches the target, but the document's state is still
-	* known (e.g. we know that the document was deleted or we received the change
-	* that caused the filter mismatch), the new document can be provided
-	* to update the remote document cache.
-	*/
-	At(e, t, n) {
-		const r = this.ct.get(e);
-		r && this.dt(e) ? (this.Ot(e, t) ? r.rt(t, 1) : r.it(t), this.Tt = this.Tt.insert(t, this.Mt(t).delete(e)), this.Tt = this.Tt.insert(t, this.Mt(t).add(e)), n && (__PRIVATE_targetIsPipelineTarget(this.wt(e).target) && "exact" !== this.wt(e).target.getPipelineFlavor() ? this.ht = this.ht.insert(t, n) : this.lt = this.lt.insert(t, n))) : _t(cr, `removeDocumentFromTarget received document for unknown or inactive target (${e})`);
-	}
-	removeTarget(e) {
-		this.ct.delete(e);
-	}
-	/**
-	* Returns the current count of documents in the target. This includes both
-	* the number of documents that the LocalStore considers to be part of the
-	* target as well as any accumulated changes.
-	*/ bt(e) {
-		const t = this.ct.get(e);
-		if (!t) return 0;
-		const n = t.tt();
-		return this.ut.getRemoteKeysForTarget(e).size + n.addedDocuments.size - n.removedDocuments.size;
-	}
-	/**
-	* Increment the number of acks needed from watch before we can consider the
-	* server to be 'in-sync' with the client's active targets.
-	*/ st(e) {
-		let t = this.ct.get(e);
-		t || (_t(cr, `recordPendingTargetRequest set up tracking for target ID ${e}`), t = new __PRIVATE_TargetState(e), this.ct.set(e, t)), t.st();
-	}
-	Mt(e) {
-		let t = this.Tt.get(e);
-		return t || (t = new SortedSet(__PRIVATE_primitiveComparator), this.Tt = this.Tt.insert(e, t)), t;
-	}
-	Ft(e) {
-		let t = this.Et.get(e);
-		return t || (t = new SortedSet(__PRIVATE_primitiveComparator), this.Et = this.Et.insert(e, t)), t;
-	}
-	/**
-	* Verifies that the user is still interested in this target (by calling
-	* `getTargetDataForTarget()`) and that we are not waiting for pending ADDs
-	* from watch.
-	*/ dt(e) {
-		const t = null !== this.wt(e);
-		return t || _t(cr, "Detected inactive target", e), t;
-	}
-	/**
-	* Returns the TargetData for an active target (i.e. a target that the user
-	* is still interested in that has no outstanding target change requests).
-	*/ wt(e) {
-		const t = this.ct.get(e);
-		return void 0 === t || t.Ze ? null : this.ut.Nt(e);
-	}
-	/**
-	* Resets the state of a Watch target to its initial state (e.g. sets
-	* 'current' to false, clears the resume token and removes its target mapping
-	* from all documents).
-	*/ ft(e) {
-		this.ct.set(e, new __PRIVATE_TargetState(e));
-		this.ut.getRemoteKeysForTarget(e).forEach((t) => {
-			this.At(e, t, null);
-		});
-	}
-	/**
-	* Returns whether the LocalStore considers the document to be part of the
-	* specified target.
-	*/ Ot(e, t) {
-		return this.ut.getRemoteKeysForTarget(e).has(t);
-	}
-};
-function __PRIVATE_documentTargetMap() {
-	return new SortedMap(Ee.comparator);
-}
-function __PRIVATE_snapshotChangesMap() {
-	return new SortedMap(Ee.comparator);
-}
-var lr = (() => {
-	return {
-		asc: "ASCENDING",
-		desc: "DESCENDING"
-	};
-})();
-var Er = (() => {
-	return {
-		"<": "LESS_THAN",
-		"<=": "LESS_THAN_OR_EQUAL",
-		">": "GREATER_THAN",
-		">=": "GREATER_THAN_OR_EQUAL",
-		"==": "EQUAL",
-		"!=": "NOT_EQUAL",
-		"array-contains": "ARRAY_CONTAINS",
-		in: "IN",
-		"not-in": "NOT_IN",
-		"array-contains-any": "ARRAY_CONTAINS_ANY"
-	};
-})();
-var hr = (() => {
-	return {
-		and: "AND",
-		or: "OR"
-	};
-})();
+* Licensed under the Apache License, Version 2.0 (the "License");
+* you may not use this file except in compliance with the License.
+* You may obtain a copy of the License at
+*
+*   http://www.apache.org/licenses/LICENSE-2.0
+*
+* Unless required by applicable law or agreed to in writing, software
+* distributed under the License is distributed on an "AS IS" BASIS,
+* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+* See the License for the specific language governing permissions and
+* limitations under the License.
+*/
 /**
 * This class generates JsonObject values for the Datastore API suitable for
 * sending to either GRPC stub methods or via the JSON/HTTP REST API.
@@ -44470,17 +43897,6 @@ var JsonProtoSerializer = class {
 		this.databaseId = e, this.useProto3Json = t;
 	}
 };
-/**
-* Returns a value for a number (or null) that's appropriate to put into
-* a google.protobuf.Int32Value proto.
-* DO NOT USE THIS FOR ANYTHING ELSE.
-* This method cheats. It's typed as returning "number" because that's what
-* our generated proto interfaces say Int32Value must be. But GRPC actually
-* expects a { value: <number> } struct.
-*/
-function __PRIVATE_toInt32Proto(e, t) {
-	return e.useProto3Json || __PRIVATE_isNullOrUndefined(t) ? t : { value: t };
-}
 /**
 * Returns a number (or null) from a google.protobuf.Int32Value proto.
 */
@@ -44536,15 +43952,6 @@ function __PRIVATE_fromResourceName(e) {
 function __PRIVATE_toName(e, t) {
 	return __PRIVATE_toResourceName(e.databaseId, t.path);
 }
-function fromName(e, t) {
-	const n = __PRIVATE_fromResourceName(t);
-	if (n.get(1) !== e.databaseId.projectId) throw new J(K.INVALID_ARGUMENT, "Tried to deserialize key from different project: " + n.get(1) + " vs " + e.databaseId.projectId);
-	if (n.get(3) !== e.databaseId.database) throw new J(K.INVALID_ARGUMENT, "Tried to deserialize key from different database: " + n.get(3) + " vs " + e.databaseId.database);
-	return new Ee(__PRIVATE_extractLocalPathFromResourceName(n));
-}
-function __PRIVATE_toQueryPath(e, t) {
-	return __PRIVATE_toResourceName(e.databaseId, t);
-}
 function __PRIVATE_fromQueryPath(e) {
 	const t = __PRIVATE_fromResourceName(e);
 	return 4 === t.length ? be.emptyPath() : __PRIVATE_extractLocalPathFromResourceName(t);
@@ -44565,52 +43972,6 @@ function __PRIVATE_extractLocalPathFromResourceName(e) {
 		name: __PRIVATE_toName(e, t),
 		fields: n.value.mapValue.fields
 	};
-}
-function fromDocument(e, t, n) {
-	const r = fromName(e, t.name), i = __PRIVATE_fromVersion(t.updateTime), s = t.createTime ? __PRIVATE_fromVersion(t.createTime) : SnapshotVersion.min(), _ = new ae({ mapValue: { fields: t.fields } }), o = MutableDocument.newFoundDocument(r, i, s, _);
-	return n && o.setHasCommittedMutations(), n ? o.setHasCommittedMutations() : o;
-}
-function __PRIVATE_fromWatchChange(e, t) {
-	let n;
-	if ("targetChange" in t) {
-		t.targetChange;
-		const r = function __PRIVATE_fromWatchTargetChangeState(e) {
-			return "NO_CHANGE" === e ? 0 : "ADD" === e ? 1 : "REMOVE" === e ? 2 : "CURRENT" === e ? 3 : "RESET" === e ? 4 : ke(39313, { state: e });
-		}(t.targetChange.targetChangeType || "NO_CHANGE"), i = t.targetChange.targetIds || [], s = function __PRIVATE_fromBytes(e, t) {
-			return e.useProto3Json ? (__PRIVATE_hardAssert(void 0 === t || "string" == typeof t, 58123), ByteString.fromBase64String(t || "")) : (__PRIVATE_hardAssert(void 0 === t || t instanceof Buffer || t instanceof Uint8Array, 16193), ByteString.fromUint8Array(t || /* @__PURE__ */ new Uint8Array()));
-		}(e, t.targetChange.resumeToken), _ = t.targetChange.cause;
-		n = new __PRIVATE_WatchTargetChange(r, i, s, _ && function __PRIVATE_fromRpcStatus(e) {
-			return new J(void 0 === e.code ? K.UNKNOWN : __PRIVATE_mapCodeFromRpcCode(e.code), e.message || "");
-		}(_) || null);
-	} else if ("documentChange" in t) {
-		t.documentChange;
-		const r = t.documentChange;
-		r.document, r.document.name, r.document.updateTime;
-		const i = fromName(e, r.document.name), s = __PRIVATE_fromVersion(r.document.updateTime), _ = r.document.createTime ? __PRIVATE_fromVersion(r.document.createTime) : SnapshotVersion.min(), o = new ae({ mapValue: { fields: r.document.fields } }), a = MutableDocument.newFoundDocument(i, s, _, o);
-		n = new __PRIVATE_DocumentWatchChange(r.targetIds || [], r.removedTargetIds || [], a.key, a);
-	} else if ("documentDelete" in t) {
-		t.documentDelete;
-		const r = t.documentDelete;
-		r.document;
-		const i = fromName(e, r.document), s = r.readTime ? __PRIVATE_fromVersion(r.readTime) : SnapshotVersion.min(), _ = MutableDocument.newNoDocument(i, s);
-		n = new __PRIVATE_DocumentWatchChange([], r.removedTargetIds || [], _.key, _);
-	} else if ("documentRemove" in t) {
-		t.documentRemove;
-		const r = t.documentRemove;
-		r.document;
-		const i = fromName(e, r.document);
-		n = new __PRIVATE_DocumentWatchChange([], r.removedTargetIds || [], i, null);
-	} else {
-		if (!("filter" in t)) return ke(11601, { Bt: t });
-		{
-			t.filter;
-			const e = t.filter;
-			e.targetId;
-			const { count: r = 0, unchangedNames: i } = e, s = new ExistenceFilter(r, i);
-			n = new __PRIVATE_ExistenceFilterChange(e.targetId, s);
-		}
-	}
-	return n;
 }
 function toMutation(e, t) {
 	let n;
@@ -44655,75 +44016,11 @@ function toMutation(e, t) {
 		return void 0 !== t.updateTime ? { updateTime: __PRIVATE_toVersion(e, t.updateTime) } : void 0 !== t.exists ? { exists: t.exists } : ke(27497);
 	}(e, t.precondition)), n;
 }
-function __PRIVATE_fromMutation(e, t) {
-	const n = t.currentDocument ? function __PRIVATE_fromPrecondition(e) {
-		return void 0 !== e.updateTime ? Me.updateTime(__PRIVATE_fromVersion(e.updateTime)) : void 0 !== e.exists ? Me.exists(e.exists) : Me.none();
-	}(t.currentDocument) : Me.none(), r = t.updateTransforms ? t.updateTransforms.map((t) => function __PRIVATE_fromFieldTransform(e, t) {
-		let n = null;
-		if ("setToServerValue" in t) __PRIVATE_hardAssert("REQUEST_TIME" === t.setToServerValue, 16630, { proto: t }), n = new __PRIVATE_ServerTimestampTransform();
-		else if ("appendMissingElements" in t) n = new __PRIVATE_ArrayUnionTransformOperation(t.appendMissingElements.values || []);
-		else if ("removeAllFromArray" in t) n = new __PRIVATE_ArrayRemoveTransformOperation(t.removeAllFromArray.values || []);
-		else "increment" in t ? n = new __PRIVATE_NumericIncrementTransformOperation(e, t.increment) : "minimum" in t ? n = new __PRIVATE_NumericMinimumTransformOperation(e, t.minimum) : "maximum" in t ? n = new __PRIVATE_NumericMaximumTransformOperation(e, t.maximum) : ke(16584, { proto: t });
-		return new FieldTransform(sn.fromServerFormat(t.fieldPath), n);
-	}(e, t)) : [];
-	if (t.update) {
-		t.update.name;
-		const i = fromName(e, t.update.name), s = new ae({ mapValue: { fields: t.update.fields } });
-		if (t.updateMask) return new __PRIVATE_PatchMutation(i, s, function __PRIVATE_fromDocumentMask(e) {
-			return new FieldMask((e.fieldPaths || []).map((e) => sn.fromServerFormat(e)));
-		}(t.updateMask), n, r);
-		return new __PRIVATE_SetMutation(i, s, n, r);
-	}
-	if (t.delete) return new $e(fromName(e, t.delete), n);
-	if (t.verify) return new __PRIVATE_VerifyMutation(fromName(e, t.verify), n);
-	return ke(1463, { proto: t });
-}
 function __PRIVATE_fromWriteResults(e, t) {
 	return e && e.length > 0 ? (__PRIVATE_hardAssert(void 0 !== t, 14353), e.map((e) => function __PRIVATE_fromWriteResult(e, t) {
 		let n = e.updateTime ? __PRIVATE_fromVersion(e.updateTime) : __PRIVATE_fromVersion(t);
 		return n.isEqual(SnapshotVersion.min()) && (n = __PRIVATE_fromVersion(t)), new MutationResult(n, e.transformResults || []);
 	}(e, t))) : [];
-}
-function __PRIVATE_toDocumentsTarget(e, t) {
-	return { documents: [__PRIVATE_toQueryPath(e, t.path)] };
-}
-function __PRIVATE_toQueryTarget(e, t) {
-	const n = { structuredQuery: {} }, r = t.path;
-	let i;
-	null !== t.collectionGroup ? (i = r, n.structuredQuery.from = [{
-		collectionId: t.collectionGroup,
-		allDescendants: true
-	}]) : (i = r.popLast(), n.structuredQuery.from = [{ collectionId: r.lastSegment() }]), n.parent = __PRIVATE_toQueryPath(e, i);
-	const s = function __PRIVATE_toFilters(e) {
-		if (0 === e.length) return;
-		return __PRIVATE_toFilter(oe.create(e, "and"));
-	}(t.filters);
-	s && (n.structuredQuery.where = s);
-	const _ = function __PRIVATE_toOrder(e) {
-		if (0 === e.length) return;
-		return e.map((e) => function __PRIVATE_toPropertyOrder(e) {
-			return {
-				field: __PRIVATE_toFieldPathReference(e.field),
-				direction: __PRIVATE_toDirection(e.dir)
-			};
-		}(e));
-	}(t.orderBy);
-	_ && (n.structuredQuery.orderBy = _);
-	const o = __PRIVATE_toInt32Proto(e, t.limit);
-	return null !== o && (n.structuredQuery.limit = o), t.startAt && (n.structuredQuery.startAt = function __PRIVATE_toStartAtCursor(e) {
-		return {
-			before: e.inclusive,
-			values: e.position
-		};
-	}(t.startAt)), t.endAt && (n.structuredQuery.endAt = function __PRIVATE_toEndAtCursor(e) {
-		return {
-			before: !e.inclusive,
-			values: e.position
-		};
-	}(t.endAt)), {
-		$t: n,
-		parent: i
-	};
 }
 function __PRIVATE_convertQueryTargetToQuery(e) {
 	let t = __PRIVATE_fromQueryPath(e.parent);
@@ -44767,21 +44064,6 @@ function __PRIVATE_convertQueryTargetToQuery(e) {
 		const t = !e.before;
 		return new Ae(e.values || [], t);
 	}(n.endAt)), __PRIVATE_newQuery(t, i, _, s, o, "F", a, u);
-}
-function __PRIVATE_toListenRequestLabels(e, t) {
-	const n = function __PRIVATE_toLabel(e) {
-		switch (e) {
-			case "TargetPurposeListen": return null;
-			case "TargetPurposeExistenceFilterMismatch": return "existence-filter-mismatch";
-			case "TargetPurposeExistenceFilterMismatchBloom": return "existence-filter-mismatch-bloom";
-			case "TargetPurposeLimboResolution": return "limbo-document";
-			default: return ke(28987, { purpose: e });
-		}
-	}(t.purpose);
-	return null == n ? null : { "goog-listen-tags": n };
-}
-function __PRIVATE_toPipelineTarget(e, t) {
-	return { structuredPipeline: { pipeline: { stages: t.stages.map((t) => t._toProto(e)) } } };
 }
 function __PRIVATE_fromFilter(e) {
 	return void 0 !== e.unaryFilter ? function __PRIVATE_fromUnaryFilter(e) {
@@ -44828,55 +44110,8 @@ function __PRIVATE_fromFilter(e) {
 		}(e.compositeFilter.op));
 	}(e) : ke(30097, { filter: e });
 }
-function __PRIVATE_toDirection(e) {
-	return lr[e];
-}
-function __PRIVATE_toOperatorName(e) {
-	return Er[e];
-}
-function __PRIVATE_toCompositeOperatorName(e) {
-	return hr[e];
-}
-function __PRIVATE_toFieldPathReference(e) {
-	return { fieldPath: e.canonicalString() };
-}
 function __PRIVATE_fromFieldPathReference(e) {
 	return sn.fromServerFormat(e.fieldPath);
-}
-function __PRIVATE_toFilter(e) {
-	return e instanceof pe ? function __PRIVATE_toUnaryOrFieldFilter(e) {
-		if ("==" === e.op) {
-			if (__PRIVATE_isNanValue(e.value)) return { unaryFilter: {
-				field: __PRIVATE_toFieldPathReference(e.field),
-				op: "IS_NAN"
-			} };
-			if (__PRIVATE_isNullValue(e.value)) return { unaryFilter: {
-				field: __PRIVATE_toFieldPathReference(e.field),
-				op: "IS_NULL"
-			} };
-		} else if ("!=" === e.op) {
-			if (__PRIVATE_isNanValue(e.value)) return { unaryFilter: {
-				field: __PRIVATE_toFieldPathReference(e.field),
-				op: "IS_NOT_NAN"
-			} };
-			if (__PRIVATE_isNullValue(e.value)) return { unaryFilter: {
-				field: __PRIVATE_toFieldPathReference(e.field),
-				op: "IS_NOT_NULL"
-			} };
-		}
-		return { fieldFilter: {
-			field: __PRIVATE_toFieldPathReference(e.field),
-			op: __PRIVATE_toOperatorName(e.op),
-			value: e.value
-		} };
-	}(e) : e instanceof oe ? function __PRIVATE_toCompositeFilter(e) {
-		const t = e.getFilters().map((e) => __PRIVATE_toFilter(e));
-		if (1 === t.length) return t[0];
-		return { compositeFilter: {
-			op: __PRIVATE_toCompositeOperatorName(e.op),
-			filters: t
-		} };
-	}(e) : ke(54877, { filter: e });
 }
 function __PRIVATE_toDocumentMask(e) {
 	const t = [];
@@ -46272,63 +45507,6 @@ var __PRIVATE_PersistentStream = class {
 	}
 };
 /**
-* A PersistentStream that implements the Listen RPC.
-*
-* Once the Listen stream has called the onOpen() listener, any number of
-* listen() and unlisten() calls can be made to control what changes will be
-* sent from the server for ListenResponses.
-*/ var __PRIVATE_PersistentListenStream = class extends __PRIVATE_PersistentStream {
-	constructor(e, t, n, r, i, s) {
-		super(e, "listen_stream_connection_backoff", "listen_stream_idle", "health_check_timeout", t, n, r, s), this.serializer = i;
-	}
-	pr(e, t) {
-		return this.connection.kn("Listen", e, t);
-	}
-	gr(e) {
-		return this.onNext(e);
-	}
-	onNext(e) {
-		this.ar.reset();
-		const t = __PRIVATE_fromWatchChange(this.serializer, e), n = function __PRIVATE_versionFromListenResponse(e) {
-			if (!("targetChange" in e)) return SnapshotVersion.min();
-			const t = e.targetChange;
-			return t.targetIds && t.targetIds.length ? SnapshotVersion.min() : t.readTime ? __PRIVATE_fromVersion(t.readTime) : SnapshotVersion.min();
-		}(e);
-		return this.listener.yr(t, n);
-	}
-	/**
-	* Registers interest in the results of the given target. If the target
-	* includes a resumeToken it will be included in the request. Results that
-	* affect the target will be streamed back as WatchChange messages that
-	* reference the targetId.
-	*/ wr(e) {
-		const t = {};
-		t.database = __PRIVATE_getEncodedDatabaseId(this.serializer), t.addTarget = function __PRIVATE_toTarget(e, t) {
-			let n;
-			const r = t.target;
-			if (n = __PRIVATE_targetIsPipelineTarget(r) ? { pipelineQuery: __PRIVATE_toPipelineTarget(e, r) } : __PRIVATE_targetIsDocumentTarget(r) ? { documents: __PRIVATE_toDocumentsTarget(e, r) } : { query: __PRIVATE_toQueryTarget(e, r).$t }, n.targetId = t.targetId, t.resumeToken.approximateByteSize() > 0) {
-				n.resumeToken = __PRIVATE_toBytes(e, t.resumeToken);
-				const r = __PRIVATE_toInt32Proto(e, t.expectedCount);
-				null !== r && (n.expectedCount = r);
-			} else if (t.snapshotVersion.compareTo(SnapshotVersion.min()) > 0) {
-				n.readTime = toTimestamp(e, t.snapshotVersion.toTimestamp());
-				const r = __PRIVATE_toInt32Proto(e, t.expectedCount);
-				null !== r && (n.expectedCount = r);
-			}
-			return n;
-		}(this.serializer, e);
-		const n = __PRIVATE_toListenRequestLabels(this.serializer, e);
-		n && (t.labels = n), this.Pr(t);
-	}
-	/**
-	* Unregisters interest in the results of the target associated with the
-	* given targetId.
-	*/ br(e) {
-		const t = {};
-		t.database = __PRIVATE_getEncodedDatabaseId(this.serializer), t.removeTarget = e, this.Pr(t);
-	}
-};
-/**
 * A Stream that implements the Write RPC.
 *
 * The Write RPC requires the caller to maintain special streamToken
@@ -46738,354 +45916,12 @@ var gr = "The current tab is not in the required state to perform this operation
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-var yr = "SimpleDb";
-/**
-* The maximum number of retry attempts for an IndexedDb transaction that fails
-* with a DOMException.
-*/
-/**
-* Wraps an IDBTransaction and exposes a store() method to get a handle to a
-* specific object store.
-*/
-var __PRIVATE_SimpleDbTransaction = class __PRIVATE_SimpleDbTransaction {
-	static open(e, t, n, r) {
-		try {
-			return new __PRIVATE_SimpleDbTransaction(t, e.transaction(r, n));
-		} catch (e) {
-			throw new __PRIVATE_IndexedDbTransactionError(t, e);
-		}
-	}
-	constructor(e, t) {
-		this.action = e, this.transaction = t, this.aborted = false, this.$r = new __PRIVATE_Deferred(), this.transaction.oncomplete = () => {
-			this.$r.resolve();
-		}, this.transaction.onabort = () => {
-			t.error ? this.$r.reject(new __PRIVATE_IndexedDbTransactionError(e, t.error)) : this.$r.resolve();
-		}, this.transaction.onerror = (t) => {
-			const n = __PRIVATE_checkForAndReportiOSError(t.target.error);
-			this.$r.reject(new __PRIVATE_IndexedDbTransactionError(e, n));
-		};
-	}
-	get Ur() {
-		return this.$r.promise;
-	}
-	abort(e) {
-		e && this.$r.reject(e), this.aborted || (_t(yr, "Aborting transaction:", e ? e.message : "Client-initiated abort"), this.aborted = true, this.transaction.abort());
-	}
-	kr() {
-		const e = this.transaction;
-		this.aborted || "function" != typeof e.commit || e.commit();
-	}
-	/**
-	* Returns a SimpleDbStore<KeyType, ValueType> for the specified store. All
-	* operations performed on the SimpleDbStore happen within the context of this
-	* transaction and it cannot be used anymore once the transaction is
-	* completed.
-	*
-	* Note that we can't actually enforce that the KeyType and ValueType are
-	* correct, but they allow type safety through the rest of the consuming code.
-	*/ store(e) {
-		return new __PRIVATE_SimpleDbStore(this.transaction.objectStore(e));
-	}
-};
-/**
-* Provides a wrapper around IndexedDb with a simplified interface that uses
-* Promise-like return values to chain operations. Real promises cannot be used
-* since .then() continuations are executed asynchronously (e.g. via
-* .setImmediate), which would cause IndexedDB to end the transaction.
-* See PersistencePromise for more details.
-*/ var __PRIVATE_SimpleDb = class __PRIVATE_SimpleDb {
-	/** Deletes the specified database. */
-	static delete(e) {
-		_t(yr, "Removing database:", e);
-		return __PRIVATE_wrapRequest(getGlobal().indexedDB.deleteDatabase(e)).toPromise();
-	}
-	/** Returns true if IndexedDB is available in the current environment. */ static En() {
-		if (!isIndexedDBAvailable$1()) return false;
-		if (__PRIVATE_SimpleDb.Qr()) return true;
-		const e = getUA(), t = __PRIVATE_SimpleDb.qr(e), n = 0 < t && t < 10, r = __PRIVATE_getAndroidVersion(e), i = 0 < r && r < 4.5;
-		return !(e.indexOf("MSIE ") > 0 || e.indexOf("Trident/") > 0 || e.indexOf("Edge/") > 0 || n || i);
-	}
-	/**
-	* Returns true if the backing IndexedDB store is the Node IndexedDBShim
-	* (see https://github.com/axemclion/IndexedDBShim).
-	*/ static Qr() {
-		return "undefined" != typeof process && "YES" === process.__PRIVATE_env?.__PRIVATE_USE_MOCK_PERSISTENCE;
-	}
-	/** Helper to get a typed SimpleDbStore from a transaction. */ static Kr(e, t) {
-		return e.store(t);
-	}
-	/** Parse User Agent to determine iOS version. Returns -1 if not found. */
-	static qr(e) {
-		const t = e.match(/i(?:phone|pad|pod) os ([\d_]+)/i), n = t ? t[1].split("_").slice(0, 2).join(".") : "-1";
-		return Number(n);
-	}
-	constructor(e, t, n) {
-		this.name = e, this.version = t, this.Wr = n, this.Gr = null;
-		12.2 === __PRIVATE_SimpleDb.qr(getUA()) && __PRIVATE_logError("Firestore persistence suffers from a bug in iOS 12.2 Safari that may cause your app to stop working. See https://stackoverflow.com/q/56496296/110915 for details and a potential workaround.");
-	}
-	/**
-	* Opens the specified database, creating or upgrading it if necessary.
-	*/ async jr(e) {
-		return this.db || (_t(yr, "Opening database:", this.name), this.db = await new Promise((t, n) => {
-			const r = indexedDB.open(this.name, this.version);
-			r.onsuccess = (e) => {
-				t(e.target.result);
-			}, r.onblocked = () => {
-				n(new __PRIVATE_IndexedDbTransactionError(e, "Cannot upgrade IndexedDB schema while another tab is open. Close all tabs that access Firestore and reload this page to proceed."));
-			}, r.onerror = (t) => {
-				const r = t.target.error;
-				"VersionError" === r.name ? n(new J(K.FAILED_PRECONDITION, "A newer version of the Firestore SDK was previously used and so the persisted data is not compatible with the version of the SDK you are now using. The SDK will operate with persistence disabled. If you need persistence, please re-upgrade to a newer version of the SDK or else clear the persisted IndexedDB data for your app to start fresh.")) : "InvalidStateError" === r.name ? n(new J(K.FAILED_PRECONDITION, "Unable to open an IndexedDB connection. This could be due to running in a private browsing session on a browser whose private browsing sessions do not support IndexedDB: " + r)) : n(new __PRIVATE_IndexedDbTransactionError(e, r));
-			}, r.onupgradeneeded = (e) => {
-				_t(yr, "Database \"" + this.name + "\" requires upgrade from version:", e.oldVersion);
-				const t = e.target.result;
-				this.Wr.zr(t, r.transaction, e.oldVersion, this.version).next(() => {
-					_t(yr, "Database upgrade to version " + this.version + " complete");
-				});
-			};
-		})), this.Hr && (this.db.onversionchange = (e) => this.Hr(e)), this.db;
-	}
-	Jr(e) {
-		this.Hr = e, this.db && (this.db.onversionchange = (t) => e(t));
-	}
-	async runTransaction(e, t, n, r) {
-		const i = "readonly" === t;
-		let s = 0;
-		for (;;) {
-			++s;
-			try {
-				this.db = await this.jr(e);
-				const t = __PRIVATE_SimpleDbTransaction.open(this.db, e, i ? "readonly" : "readwrite", n), s = r(t).next((e) => (t.kr(), e)).catch((e) => (t.abort(e), PersistencePromise.reject(e))).toPromise();
-				return s.catch(() => {}), await t.Ur, s;
-			} catch (e) {
-				const t = e, n = "FirebaseError" !== t.name && s < 3;
-				if (_t(yr, "Transaction failed with error:", t.message, "Retrying:", n), this.close(), !n) return Promise.reject(t);
-			}
-		}
-	}
-	close() {
-		this.db && this.db.close(), this.db = void 0;
-	}
-};
 /** Parse User Agent to determine Android version. Returns -1 if not found. */ function __PRIVATE_getAndroidVersion(e) {
 	const t = e.match(/Android ([\d.]+)/i), n = t ? t[1].split(".").slice(0, 2).join(".") : "-1";
 	return Number(n);
 }
-/**
-* A controller for iterating over a key range or index. It allows an iterate
-* callback to delete the currently-referenced object, or jump to a new key
-* within the key range or index.
-*/ var __PRIVATE_IterationController = class {
-	constructor(e) {
-		this.Yr = e, this.Zr = false, this.Xr = null;
-	}
-	get isDone() {
-		return this.Zr;
-	}
-	get ei() {
-		return this.Xr;
-	}
-	set cursor(e) {
-		this.Yr = e;
-	}
-	/**
-	* This function can be called to stop iteration at any point.
-	*/ done() {
-		this.Zr = true;
-	}
-	/**
-	* This function can be called to skip to that next key, which could be
-	* an index or a primary key.
-	*/ ti(e) {
-		this.Xr = e;
-	}
-	/**
-	* Delete the current cursor value from the object store.
-	*
-	* NOTE: You CANNOT do this with a keysOnly query.
-	*/ delete() {
-		return __PRIVATE_wrapRequest(this.Yr.delete());
-	}
-};
-/** An error that wraps exceptions that thrown during IndexedDB execution. */ var __PRIVATE_IndexedDbTransactionError = class extends J {
-	constructor(e, t) {
-		super(K.UNAVAILABLE, `IndexedDB transaction '${e}' failed: ${t}`), this.name = "IndexedDbTransactionError";
-	}
-};
 /** Verifies whether `e` is an IndexedDbTransactionError. */ function __PRIVATE_isIndexedDbTransactionError(e) {
 	return "IndexedDbTransactionError" === e.name;
-}
-/**
-* A wrapper around an IDBObjectStore providing an API that:
-*
-* 1) Has generic KeyType / ValueType parameters to provide strongly-typed
-* methods for acting against the object store.
-* 2) Deals with IndexedDB's onsuccess / onerror event callbacks, making every
-* method return a PersistencePromise instead.
-* 3) Provides a higher-level API to avoid needing to do excessive wrapping of
-* intermediate IndexedDB types (IDBCursorWithValue, etc.)
-*/ var __PRIVATE_SimpleDbStore = class {
-	constructor(e) {
-		this.store = e;
-	}
-	put(e, t) {
-		let n;
-		return void 0 !== t ? (_t(yr, "PUT", this.store.name, e, t), n = this.store.put(t, e)) : (_t(yr, "PUT", this.store.name, "<auto-key>", e), n = this.store.put(e)), __PRIVATE_wrapRequest(n);
-	}
-	/**
-	* Adds a new value into an Object Store and returns the new key. Similar to
-	* IndexedDb's `add()`, this method will fail on primary key collisions.
-	*
-	* @param value - The object to write.
-	* @returns The key of the value to add.
-	*/ add(e) {
-		_t(yr, "ADD", this.store.name, e, e);
-		return __PRIVATE_wrapRequest(this.store.add(e));
-	}
-	/**
-	* Gets the object with the specified key from the specified store, or null
-	* if no object exists with the specified key.
-	*
-	* @key The key of the object to get.
-	* @returns The object with the specified key or null if no object exists.
-	*/ get(e) {
-		return __PRIVATE_wrapRequest(this.store.get(e)).next((t) => (void 0 === t && (t = null), _t(yr, "GET", this.store.name, e, t), t));
-	}
-	delete(e) {
-		_t(yr, "DELETE", this.store.name, e);
-		return __PRIVATE_wrapRequest(this.store.delete(e));
-	}
-	/**
-	* If we ever need more of the count variants, we can add overloads. For now,
-	* all we need is to count everything in a store.
-	*
-	* Returns the number of rows in the store.
-	*/ count() {
-		_t(yr, "COUNT", this.store.name);
-		return __PRIVATE_wrapRequest(this.store.count());
-	}
-	ni(e, t) {
-		const n = this.options(e, t), r = n.index ? this.store.index(n.index) : this.store;
-		if ("function" == typeof r.getAll) {
-			const e = r.getAll(n.range);
-			return new PersistencePromise((t, n) => {
-				e.onerror = (e) => {
-					n(e.target.error);
-				}, e.onsuccess = (e) => {
-					t(e.target.result);
-				};
-			});
-		}
-		{
-			const e = this.cursor(n), t = [];
-			return this.ri(e, (e, n) => {
-				t.push(n);
-			}).next(() => t);
-		}
-	}
-	/**
-	* Loads the first `count` elements from the provided index range. Loads all
-	* elements if no limit is provided.
-	*/ ii(e, t) {
-		const n = this.store.getAll(e, null === t ? void 0 : t);
-		return new PersistencePromise((e, t) => {
-			n.onerror = (e) => {
-				t(e.target.error);
-			}, n.onsuccess = (t) => {
-				e(t.target.result);
-			};
-		});
-	}
-	si(e, t) {
-		_t(yr, "DELETE ALL", this.store.name);
-		const n = this.options(e, t);
-		n._i = false;
-		const r = this.cursor(n);
-		return this.ri(r, (e, t, n) => n.delete());
-	}
-	oi(e, t) {
-		let n;
-		t ? n = e : (n = {}, t = e);
-		const r = this.cursor(n);
-		return this.ri(r, t);
-	}
-	/**
-	* Iterates over a store, but waits for the given callback to complete for
-	* each entry before iterating the next entry. This allows the callback to do
-	* asynchronous work to determine if this iteration should continue.
-	*
-	* The provided callback should return `true` to continue iteration, and
-	* `false` otherwise.
-	*/ ai(e) {
-		const t = this.cursor({});
-		return new PersistencePromise((n, r) => {
-			t.onerror = (e) => {
-				r(__PRIVATE_checkForAndReportiOSError(e.target.error));
-			}, t.onsuccess = (t) => {
-				const r = t.target.result;
-				r ? e(r.primaryKey, r.value).next((e) => {
-					e ? r.continue() : n();
-				}) : n();
-			};
-		});
-	}
-	ri(e, t) {
-		const n = [];
-		return new PersistencePromise((r, i) => {
-			e.onerror = (e) => {
-				i(e.target.error);
-			}, e.onsuccess = (e) => {
-				const i = e.target.result;
-				if (!i) return void r();
-				const s = new __PRIVATE_IterationController(i), _ = t(i.primaryKey, i.value, s);
-				if (_ instanceof PersistencePromise) {
-					const e = _.catch((e) => (s.done(), PersistencePromise.reject(e)));
-					n.push(e);
-				}
-				s.isDone ? r() : null === s.ei ? i.continue() : i.continue(s.ei);
-			};
-		}).next(() => PersistencePromise.waitFor(n));
-	}
-	options(e, t) {
-		let n;
-		return void 0 !== e && ("string" == typeof e ? n = e : t = e), {
-			index: n,
-			range: t
-		};
-	}
-	cursor(e) {
-		let t = "next";
-		if (e.reverse && (t = "prev"), e.index) {
-			const n = this.store.index(e.index);
-			return e._i ? n.openKeyCursor(e.range, t) : n.openCursor(e.range, t);
-		}
-		return this.store.openCursor(e.range, t);
-	}
-};
-/**
-* Wraps an IDBRequest in a PersistencePromise, using the onsuccess / onerror
-* handlers to resolve / reject the PersistencePromise as appropriate.
-*/ function __PRIVATE_wrapRequest(e) {
-	return new PersistencePromise((t, n) => {
-		e.onsuccess = (e) => {
-			t(e.target.result);
-		}, e.onerror = (e) => {
-			n(__PRIVATE_checkForAndReportiOSError(e.target.error));
-		};
-	});
-}
-var wr = false;
-function __PRIVATE_checkForAndReportiOSError(e) {
-	const t = __PRIVATE_SimpleDb.qr(getUA());
-	if (t >= 12.2 && t < 13) {
-		const t = "An internal error was encountered in the Indexed Database server";
-		if (e.message.indexOf(t) >= 0) {
-			const e = new J("internal", `IOS_INDEXEDDB_BUG1: IndexedDb has thrown '${t}'. This is likely due to an unavoidable bug in iOS. See https://stackoverflow.com/q/56496296/110915 for details and a potential workaround.`);
-			return wr || (wr = true, setTimeout(() => {
-				throw e;
-			}, 0)), e;
-		}
-	}
-	return e;
 }
 /**
 * @license
@@ -52015,37 +50851,6 @@ function __PRIVATE_encodeResourcePath(e) {
 	return e + "";
 }
 /**
-* Decodes the given IndexedDb-compatible string form of a resource path into
-* a ResourcePath instance. Note that this method is not suitable for use with
-* decoding resource names from the server; those are One Platform format
-* strings.
-*/ function __PRIVATE_decodeResourcePath(e) {
-	const t = e.length;
-	if (__PRIVATE_hardAssert(t >= 2, 64408, { path: e }), 2 === t) return __PRIVATE_hardAssert(e.charAt(0) === Kr && "" === e.charAt(1), 56145, { path: e }), be.emptyPath();
-	const __PRIVATE_lastReasonableEscapeIndex = t - 2, n = [];
-	let r = "";
-	for (let i = 0; i < t;) {
-		const t = e.indexOf(Kr, i);
-		(t < 0 || t > __PRIVATE_lastReasonableEscapeIndex) && ke(50515, { path: e });
-		switch (e.charAt(t + 1)) {
-			case "":
-				const s = e.substring(i, t);
-				let _;
-				0 === r.length ? _ = s : (r += s, _ = r, r = ""), n.push(_);
-				break;
-			case "":
-				r += e.substring(i, t), r += "\0";
-				break;
-			case "":
-				r += e.substring(i, t + 1);
-				break;
-			default: ke(61167, { path: e });
-		}
-		i = t + 2;
-	}
-	return new be(n);
-}
-/**
 * @license
 * Copyright 2022 Google LLC
 *
@@ -52060,15 +50865,7 @@ function __PRIVATE_encodeResourcePath(e) {
 * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 * See the License for the specific language governing permissions and
 * limitations under the License.
-*/ var Wr = "remoteDocuments";
-var Gr = "owner";
-var jr = "owner";
-var zr = "mutationQueues";
-var Hr = "userId";
-var Jr = "mutations";
-var Yr = "batchId";
-var Zr = "userMutationsIndex";
-var Xr = ["userId", "batchId"];
+*/
 /**
 * @license
 * Copyright 2022 Google LLC
@@ -52086,160 +50883,6 @@ var Xr = ["userId", "batchId"];
 * limitations under the License.
 */
 /**
-* Name of the IndexedDb object store.
-*
-* Note that the name 'owner' is chosen to ensure backwards compatibility with
-* older clients that only supported single locked access to the persistence
-* layer.
-*/
-/**
-* Creates a [userId, encodedPath] key for use in the DbDocumentMutations
-* index to iterate over all at document mutations for a given path or lower.
-*/
-function __PRIVATE_newDbDocumentMutationPrefixForPath(e, t) {
-	return [e, __PRIVATE_encodeResourcePath(t)];
-}
-/**
-* Creates a full index key of [userId, encodedPath, batchId] for inserting
-* and deleting into the DbDocumentMutations index.
-*/ function __PRIVATE_newDbDocumentMutationKey(e, t, n) {
-	return [
-		e,
-		__PRIVATE_encodeResourcePath(t),
-		n
-	];
-}
-/**
-* Because we store all the useful information for this store in the key,
-* there is no useful information to store as the value. The raw (unencoded)
-* path cannot be stored because IndexedDb doesn't store prototype
-* information.
-*/ var ei = {};
-var ti = "documentMutations";
-var ni = "remoteDocumentsV14";
-var ri = [
-	"prefixPath",
-	"collectionGroup",
-	"readTime",
-	"documentId"
-];
-var ii = "documentKeyIndex";
-var si = [
-	"prefixPath",
-	"collectionGroup",
-	"documentId"
-];
-var _i = "collectionGroupIndex";
-var oi = [
-	"collectionGroup",
-	"readTime",
-	"prefixPath",
-	"documentId"
-];
-var ai = "remoteDocumentGlobal";
-var ui = "remoteDocumentGlobalKey";
-var ci = "targets";
-var li = "queryTargetsIndex";
-var Ei = ["canonicalId", "targetId"];
-var hi = "targetDocuments";
-var Ti = ["targetId", "path"];
-var Pi = "documentTargetsIndex";
-var Ii = ["path", "targetId"];
-var Ri = "targetGlobalKey";
-var Ai = "targetGlobal";
-var Vi = "collectionParents";
-var di = ["collectionId", "parent"];
-var fi = "clientMetadata";
-var mi = "clientId";
-var pi = "bundles";
-var gi = "bundleId";
-var yi = "namedQueries";
-var wi = "name";
-var bi = "indexConfiguration";
-var Si = "indexId";
-var xi = "collectionGroupIndex";
-var vi = "collectionGroup";
-var Di = "indexState";
-var Ci = ["indexId", "uid"];
-var Fi = "sequenceNumberIndex";
-var Oi = ["uid", "sequenceNumber"];
-var Mi = "indexEntries";
-var Ni = [
-	"indexId",
-	"uid",
-	"arrayValue",
-	"directionalValue",
-	"orderedDocumentKey",
-	"documentKey"
-];
-var Bi = "documentKeyIndex";
-var Li = [
-	"indexId",
-	"uid",
-	"orderedDocumentKey"
-];
-var $i = "documentOverlays";
-var Ui = [
-	"userId",
-	"collectionPath",
-	"documentId"
-];
-var ki = "collectionPathOverlayIndex";
-var Qi = [
-	"userId",
-	"collectionPath",
-	"largestBatchId"
-];
-var qi = "collectionGroupOverlayIndex";
-var Ki = [
-	"userId",
-	"collectionGroup",
-	"largestBatchId"
-];
-var Wi = "globals";
-var Gi = "name";
-var ji = [
-	...[...[...[...[
-		zr,
-		Jr,
-		ti,
-		Wr,
-		ci,
-		Gr,
-		Ai,
-		hi
-	], fi], ai], Vi],
-	pi,
-	yi
-];
-var zi = [...ji, $i];
-var Hi = [
-	zr,
-	Jr,
-	ti,
-	ni,
-	ci,
-	Gr,
-	Ai,
-	hi,
-	fi,
-	ai,
-	Vi,
-	pi,
-	yi,
-	$i
-];
-var Ji = Hi;
-var Yi = [
-	...Ji,
-	bi,
-	Di,
-	Mi
-];
-var Zi = Yi;
-var Xi = [...Yi, Wi];
-var es = Xi;
-/**
 * @license
 * Copyright 2020 Google LLC
 *
@@ -52256,37 +50899,6 @@ var es = Xi;
 * limitations under the License.
 */
 /**
-* Delete a mutation batch and the associated document mutations.
-* @returns A PersistencePromise of the document mutations that were removed.
-*/
-function removeMutationBatch(e, t, n) {
-	const r = e.store(Jr), i = e.store(ti), s = [], _ = IDBKeyRange.only(n.batchId);
-	let o = 0;
-	const a = r.oi({ range: _ }, (e, t, n) => (o++, n.delete()));
-	s.push(a.next(() => {
-		__PRIVATE_hardAssert(1 === o, 47070, { batchId: n.batchId });
-	}));
-	const u = [];
-	for (const e of n.mutations) {
-		const r = __PRIVATE_newDbDocumentMutationKey(t, e.key.path, n.batchId);
-		s.push(i.delete(r)), u.push(e.key);
-	}
-	return PersistencePromise.waitFor(s).next(() => u);
-}
-/**
-* Returns an approximate size for the given document.
-*/ function __PRIVATE_dbDocumentSize(e) {
-	if (!e) return 0;
-	let t;
-	if (e.document) t = e.document;
-	else if (e.unknownDocument) t = e.unknownDocument;
-	else {
-		if (!e.noDocument) throw ke(14731);
-		t = e.noDocument;
-	}
-	return JSON.stringify(t).length;
-}
-/**
 * @license
 * Copyright 2020 Google LLC
 *
@@ -52301,15 +50913,7 @@ function removeMutationBatch(e, t, n) {
 * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 * See the License for the specific language governing permissions and
 * limitations under the License.
-*/ var __PRIVATE_IndexedDbTransaction = class extends PersistenceTransaction {
-	constructor(e, t) {
-		super(), this.Xi = e, this.currentSequenceNumber = t;
-	}
-};
-function __PRIVATE_getStore(e, t) {
-	const n = __PRIVATE_debugCast(e);
-	return __PRIVATE_SimpleDb.Kr(n.Xi, t);
-}
+*/
 /**
 * @license
 * Copyright 2022 Google LLC
@@ -52362,33 +50966,6 @@ function __PRIVATE_getStore(e, t) {
 * limitations under the License.
 */
 /**
-* An immutable set of metadata that the local store tracks for each target.
-*/ var TargetData = class TargetData {
-	constructor(e, t, n, r, i = SnapshotVersion.min(), s = SnapshotVersion.min(), _ = ByteString.EMPTY_BYTE_STRING, o = null) {
-		this.target = e, this.targetId = t, this.purpose = n, this.sequenceNumber = r, this.snapshotVersion = i, this.lastLimboFreeSnapshotVersion = s, this.resumeToken = _, this.expectedCount = o;
-	}
-	/** Creates a new target data instance with an updated sequence number. */ withSequenceNumber(e) {
-		return new TargetData(this.target, this.targetId, this.purpose, e, this.snapshotVersion, this.lastLimboFreeSnapshotVersion, this.resumeToken, this.expectedCount);
-	}
-	/**
-	* Creates a new target data instance with an updated resume token and
-	* snapshot version.
-	*/ withResumeToken(e, t) {
-		return new TargetData(this.target, this.targetId, this.purpose, this.sequenceNumber, t, this.lastLimboFreeSnapshotVersion, e, null);
-	}
-	/**
-	* Creates a new target data instance with an updated expected count.
-	*/ withExpectedCount(e) {
-		return new TargetData(this.target, this.targetId, this.purpose, this.sequenceNumber, this.snapshotVersion, this.lastLimboFreeSnapshotVersion, this.resumeToken, e);
-	}
-	/**
-	* Creates a new target data instance with an updated last limbo free
-	* snapshot version number.
-	*/ withLastLimboFreeSnapshotVersion(e) {
-		return new TargetData(this.target, this.targetId, this.purpose, this.sequenceNumber, this.snapshotVersion, e, this.resumeToken, this.expectedCount);
-	}
-};
-/**
 * @license
 * Copyright 2017 Google LLC
 *
@@ -52409,112 +50986,6 @@ function __PRIVATE_getStore(e, t) {
 		this.es = e;
 	}
 };
-/** Decodes a remote document from storage locally to a Document. */ function __PRIVATE_fromDbRemoteDocument(e, t) {
-	let n;
-	if (t.document) n = fromDocument(e.es, t.document, !!t.hasCommittedMutations);
-	else if (t.noDocument) {
-		const e = Ee.fromSegments(t.noDocument.path), r = __PRIVATE_fromDbTimestamp(t.noDocument.readTime);
-		n = MutableDocument.newNoDocument(e, r), t.hasCommittedMutations && n.setHasCommittedMutations();
-	} else {
-		if (!t.unknownDocument) return ke(56709);
-		{
-			const e = Ee.fromSegments(t.unknownDocument.path), r = __PRIVATE_fromDbTimestamp(t.unknownDocument.version);
-			n = MutableDocument.newUnknownDocument(e, r);
-		}
-	}
-	return t.readTime && n.setReadTime(function __PRIVATE_fromDbTimestampKey(e) {
-		const t = new Timestamp(e[0], e[1]);
-		return SnapshotVersion.fromTimestamp(t);
-	}(t.readTime)), n;
-}
-/** Encodes a document for storage locally. */ function __PRIVATE_toDbRemoteDocument(e, t) {
-	const n = t.key, r = {
-		prefixPath: n.getCollectionPath().popLast().toArray(),
-		collectionGroup: n.collectionGroup,
-		documentId: n.path.lastSegment(),
-		readTime: __PRIVATE_toDbTimestampKey(t.readTime),
-		hasCommittedMutations: t.hasCommittedMutations
-	};
-	if (t.isFoundDocument()) r.document = function __PRIVATE_toDocument(e, t) {
-		return {
-			name: __PRIVATE_toName(e, t.key),
-			fields: t.data.value.mapValue.fields,
-			updateTime: toTimestamp(e, t.version.toTimestamp()),
-			createTime: toTimestamp(e, t.createTime.toTimestamp())
-		};
-	}(e.es, t);
-	else if (t.isNoDocument()) r.noDocument = {
-		path: n.path.toArray(),
-		readTime: __PRIVATE_toDbTimestamp(t.version)
-	};
-	else {
-		if (!t.isUnknownDocument()) return ke(57904, { document: t });
-		r.unknownDocument = {
-			path: n.path.toArray(),
-			version: __PRIVATE_toDbTimestamp(t.version)
-		};
-	}
-	return r;
-}
-function __PRIVATE_toDbTimestampKey(e) {
-	const t = e.toTimestamp();
-	return [t.seconds, t.nanoseconds];
-}
-function __PRIVATE_toDbTimestamp(e) {
-	const t = e.toTimestamp();
-	return {
-		seconds: t.seconds,
-		nanoseconds: t.nanoseconds
-	};
-}
-function __PRIVATE_fromDbTimestamp(e) {
-	const t = new Timestamp(e.seconds, e.nanoseconds);
-	return SnapshotVersion.fromTimestamp(t);
-}
-/** Encodes a batch of mutations into a DbMutationBatch for local storage. */
-/** Decodes a DbMutationBatch into a MutationBatch */
-function __PRIVATE_fromDbMutationBatch(e, t) {
-	const n = (t.baseMutations || []).map((t) => __PRIVATE_fromMutation(e.es, t));
-	for (let e = 0; e < t.mutations.length - 1; ++e) {
-		const n = t.mutations[e];
-		if (e + 1 < t.mutations.length && void 0 !== t.mutations[e + 1].transform) n.updateTransforms = t.mutations[e + 1].transform.fieldTransforms, t.mutations.splice(e + 1, 1), ++e;
-	}
-	const r = t.mutations.map((t) => __PRIVATE_fromMutation(e.es, t)), i = Timestamp.fromMillis(t.localWriteTimeMs);
-	return new MutationBatch(t.batchId, i, n, r);
-}
-/** Decodes a DbTarget into TargetData */ function __PRIVATE_fromDbTarget(e, t) {
-	const n = __PRIVATE_fromDbTimestamp(t.readTime), r = void 0 !== t.lastLimboFreeSnapshotVersion ? __PRIVATE_fromDbTimestamp(t.lastLimboFreeSnapshotVersion) : SnapshotVersion.min();
-	let i;
-	return i = function __PRIVATE_isPipelineQueryTarget(e) {
-		return void 0 !== e.structuredPipeline;
-	}(t.query) ? function __PRIVATE_fromPipelineTarget(e, t) {
-		const n = e.structuredPipeline;
-		__PRIVATE_hardAssert((n?.pipeline?.stages ?? []).length > 0, 1845);
-		return new CorePipeline(t, n?.pipeline?.stages.map(__PRIVATE_stageFromProto));
-	}(t.query, e.es) : function __PRIVATE_isDocumentQuery(e) {
-		return void 0 !== e.documents;
-	}(t.query) ? function __PRIVATE_fromDocumentsTarget(e) {
-		const t = e.documents.length;
-		return __PRIVATE_hardAssert(1 === t, 1966, { count: t }), __PRIVATE_queryToTarget(tt(__PRIVATE_fromQueryPath(e.documents[0])));
-	}(t.query) : function __PRIVATE_fromQueryTarget(e) {
-		return __PRIVATE_queryToTarget(__PRIVATE_convertQueryTargetToQuery(e));
-	}(t.query), new TargetData(i, t.targetId, "TargetPurposeListen", t.lastListenSequenceNumber, n, r, ByteString.fromBase64String(t.resumeToken));
-}
-/** Encodes TargetData into a DbTarget for storage locally. */ function __PRIVATE_toDbTarget(e, t) {
-	const n = __PRIVATE_toDbTimestamp(t.snapshotVersion), r = __PRIVATE_toDbTimestamp(t.lastLimboFreeSnapshotVersion);
-	let i;
-	i = __PRIVATE_targetIsPipelineTarget(t.target) ? __PRIVATE_toPipelineTarget(e.es, t.target) : __PRIVATE_targetIsDocumentTarget(t.target) ? __PRIVATE_toDocumentsTarget(e.es, t.target) : __PRIVATE_toQueryTarget(e.es, t.target).$t;
-	const s = t.resumeToken.toBase64();
-	return {
-		targetId: t.targetId,
-		canonicalId: __PRIVATE_canonifyTargetOrPipeline(t.target),
-		readTime: n,
-		resumeToken: s,
-		lastListenSequenceNumber: t.sequenceNumber,
-		lastLimboFreeSnapshotVersion: r,
-		query: i
-	};
-}
 /**
 * Encodes a `BundledQuery` from bundle proto to a Query object.
 *
@@ -52528,298 +50999,22 @@ function __PRIVATE_fromBundledQuery(e) {
 	});
 	return "LAST" === e.limitType ? le(t, t.limit, "L") : t;
 }
-/** Encodes a NamedQuery proto object to a NamedQuery model object. */
-/** Encodes a DbDocumentOverlay object to an Overlay model object. */
-function __PRIVATE_fromDbDocumentOverlay(e, t) {
-	return new Overlay(t.largestBatchId, __PRIVATE_fromMutation(e.es, t.overlayMutation));
-}
-/** Decodes an Overlay model object into a DbDocumentOverlay object. */
 /**
-* Returns the DbDocumentOverlayKey corresponding to the given user and
-* document key.
+* @license
+* Copyright 2017 Google LLC
+*
+* Licensed under the Apache License, Version 2.0 (the "License");
+* you may not use this file except in compliance with the License.
+* You may obtain a copy of the License at
+*
+*   http://www.apache.org/licenses/LICENSE-2.0
+*
+* Unless required by applicable law or agreed to in writing, software
+* distributed under the License is distributed on an "AS IS" BASIS,
+* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+* See the License for the specific language governing permissions and
+* limitations under the License.
 */
-function __PRIVATE_toDbDocumentOverlayKey(e, t) {
-	const n = t.path.lastSegment();
-	return [
-		e,
-		__PRIVATE_encodeResourcePath(t.path.popLast()),
-		n
-	];
-}
-function __PRIVATE_toDbIndexState(e, t, n, r) {
-	return {
-		indexId: e,
-		uid: t,
-		sequenceNumber: n,
-		readTime: __PRIVATE_toDbTimestamp(r.readTime),
-		documentKey: __PRIVATE_encodeResourcePath(r.documentKey.path),
-		largestBatchId: r.largestBatchId
-	};
-}
-function __PRIVATE_stageFromProto(e) {
-	switch (e.name) {
-		case "collection": return new aa(e.args[0].referenceValue, {});
-		case "collection_group": return new sa(e.args[1].stringValue, {});
-		case "database": return new ea({});
-		case "documents": return new na(e.args.map((e) => e.referenceValue), {});
-		case "where": return new f(__PRIVATE_exprFromProto(e.args[0]), {});
-		case "limit": {
-			const t = e.args[0].integerValue ?? e.args[0].doubleValue;
-			return new x("number" == typeof t ? t : Number(t), {});
-		}
-		case "sort": return new M(e.args.map((e) => function __PRIVATE_orderingFromProto(e) {
-			const t = e.mapValue?.fields;
-			return new Ordering(__PRIVATE_exprFromProto(t.expression), t.direction?.stringValue, "orderingFromProto");
-		}(e)), {});
-		default:
- /**
-		* @license
-		* Copyright 2017 Google LLC
-		*
-		* Licensed under the Apache License, Version 2.0 (the "License");
-		* you may not use this file except in compliance with the License.
-		* You may obtain a copy of the License at
-		*
-		*   http://www.apache.org/licenses/LICENSE-2.0
-		*
-		* Unless required by applicable law or agreed to in writing, software
-		* distributed under the License is distributed on an "AS IS" BASIS,
-		* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-		* See the License for the specific language governing permissions and
-		* limitations under the License.
-		*/
-		throw new Error(`Stage type: ${e.name} not supported.`);
-	}
-}
-function __PRIVATE_exprFromProto(e) {
-	return e.fieldReferenceValue ? new Field(X("_exprFromProto", e.fieldReferenceValue), "_exprFromProto") : e.functionValue ? function __PRIVATE_functionFromProto(e) {
-		return new p(e.functionValue.name, e.functionValue.args?.map(__PRIVATE_exprFromProto) || []);
-	}(e) : Constant._fromProto(e);
-}
-var __PRIVATE_IndexedDbMutationQueue = class __PRIVATE_IndexedDbMutationQueue {
-	constructor(e, t, n, r) {
-		this.userId = e, this.serializer = t, this.indexManager = n, this.referenceDelegate = r, this.ts = {};
-	}
-	/**
-	* Creates a new mutation queue for the given user.
-	* @param user - The user for which to create a mutation queue.
-	* @param serializer - The serializer to use when persisting to IndexedDb.
-	*/ static ns(e, t, n, r) {
-		__PRIVATE_hardAssert("" !== e.uid, 64387);
-		const i = e.isAuthenticated() ? e.uid : "";
-		return new __PRIVATE_IndexedDbMutationQueue(i, t, n, r);
-	}
-	checkEmpty(e) {
-		let t = true;
-		const n = IDBKeyRange.bound([this.userId, Number.NEGATIVE_INFINITY], [this.userId, Number.POSITIVE_INFINITY]);
-		return __PRIVATE_mutationsStore(e).oi({
-			index: Zr,
-			range: n
-		}, (e, n, r) => {
-			t = false, r.done();
-		}).next(() => t);
-	}
-	addMutationBatch(e, t, n, r) {
-		const i = __PRIVATE_documentMutationsStore(e), s = __PRIVATE_mutationsStore(e);
-		return s.add({}).next((_) => {
-			__PRIVATE_hardAssert("number" == typeof _, 49019);
-			const o = new MutationBatch(_, t, n, r), a = function __PRIVATE_toDbMutationBatch(e, t, n) {
-				const r = n.baseMutations.map((t) => toMutation(e.es, t)), i = n.mutations.map((t) => toMutation(e.es, t));
-				return {
-					userId: t,
-					batchId: n.batchId,
-					localWriteTimeMs: n.localWriteTime.toMillis(),
-					baseMutations: r,
-					mutations: i
-				};
-			}(this.serializer, this.userId, o), u = [];
-			let c = new SortedSet((e, t) => __PRIVATE_primitiveComparator(e.canonicalString(), t.canonicalString()));
-			for (const e of r) {
-				const t = __PRIVATE_newDbDocumentMutationKey(this.userId, e.key.path, _);
-				c = c.add(e.key.path.popLast()), u.push(s.put(a)), u.push(i.put(t, ei));
-			}
-			return c.forEach((t) => {
-				u.push(this.indexManager.addToCollectionParentIndex(e, t));
-			}), e.addOnCommittedListener(() => {
-				this.ts[_] = o.keys();
-			}), PersistencePromise.waitFor(u).next(() => o);
-		});
-	}
-	lookupMutationBatch(e, t) {
-		return __PRIVATE_mutationsStore(e).get(t).next((e) => e ? (__PRIVATE_hardAssert(e.userId === this.userId, 48, "Unexpected user for mutation batch", {
-			userId: e.userId,
-			batchId: t
-		}), __PRIVATE_fromDbMutationBatch(this.serializer, e)) : null);
-	}
-	/**
-	* Returns the document keys for the mutation batch with the given batchId.
-	* For primary clients, this method returns `null` after
-	* `removeMutationBatches()` has been called. Secondary clients return a
-	* cached result until `removeCachedMutationKeys()` is invoked.
-	*/
-	rs(e, t) {
-		return this.ts[t] ? PersistencePromise.resolve(this.ts[t]) : this.lookupMutationBatch(e, t).next((e) => {
-			if (e) {
-				const n = e.keys();
-				return this.ts[t] = n, n;
-			}
-			return null;
-		});
-	}
-	getNextMutationBatchAfterBatchId(e, t) {
-		const n = t + 1, r = IDBKeyRange.lowerBound([this.userId, n]);
-		let i = null;
-		return __PRIVATE_mutationsStore(e).oi({
-			index: Zr,
-			range: r
-		}, (e, t, r) => {
-			t.userId === this.userId && (__PRIVATE_hardAssert(t.batchId >= n, 47524, { ss: n }), i = __PRIVATE_fromDbMutationBatch(this.serializer, t)), r.done();
-		}).next(() => i);
-	}
-	getHighestUnacknowledgedBatchId(e) {
-		const t = IDBKeyRange.bound([this.userId, Number.NEGATIVE_INFINITY], [this.userId, Number.POSITIVE_INFINITY]);
-		let n = fn;
-		return __PRIVATE_mutationsStore(e).oi({
-			index: Zr,
-			range: t,
-			reverse: true
-		}, (e, t, r) => {
-			n = t.batchId, r.done();
-		}).next(() => n);
-	}
-	getAllMutationBatches(e) {
-		const t = IDBKeyRange.bound([this.userId, fn], [this.userId, Number.POSITIVE_INFINITY]);
-		return __PRIVATE_mutationsStore(e).ni(Zr, t).next((e) => e.map((e) => __PRIVATE_fromDbMutationBatch(this.serializer, e)));
-	}
-	getAllMutationBatchesAffectingDocumentKey(e, t) {
-		const n = __PRIVATE_newDbDocumentMutationPrefixForPath(this.userId, t.path), r = IDBKeyRange.lowerBound(n), i = [];
-		return __PRIVATE_documentMutationsStore(e).oi({ range: r }, (n, r, s) => {
-			const [_, o, a] = n, u = __PRIVATE_decodeResourcePath(o);
-			if (_ === this.userId && t.path.isEqual(u)) return __PRIVATE_mutationsStore(e).get(a).next((e) => {
-				if (!e) throw ke(61480, {
-					_s: n,
-					batchId: a
-				});
-				__PRIVATE_hardAssert(e.userId === this.userId, 10503, "Unexpected user for mutation batch", {
-					userId: e.userId,
-					batchId: a
-				}), i.push(__PRIVATE_fromDbMutationBatch(this.serializer, e));
-			});
-			s.done();
-		}).next(() => i);
-	}
-	getAllMutationBatchesAffectingDocumentKeys(e, t) {
-		let n = new SortedSet(__PRIVATE_primitiveComparator);
-		const r = [];
-		return t.forEach((t) => {
-			const i = __PRIVATE_newDbDocumentMutationPrefixForPath(this.userId, t.path), s = IDBKeyRange.lowerBound(i), _ = __PRIVATE_documentMutationsStore(e).oi({ range: s }, (e, r, i) => {
-				const [s, _, o] = e, a = __PRIVATE_decodeResourcePath(_);
-				s === this.userId && t.path.isEqual(a) ? n = n.add(o) : i.done();
-			});
-			r.push(_);
-		}), PersistencePromise.waitFor(r).next(() => this.us(e, n));
-	}
-	getAllMutationBatchesAffectingQuery(e, t) {
-		const n = t.path, r = n.length + 1, i = __PRIVATE_newDbDocumentMutationPrefixForPath(this.userId, n), s = IDBKeyRange.lowerBound(i);
-		let _ = new SortedSet(__PRIVATE_primitiveComparator);
-		return __PRIVATE_documentMutationsStore(e).oi({ range: s }, (e, t, i) => {
-			const [s, o, a] = e, u = __PRIVATE_decodeResourcePath(o);
-			s === this.userId && n.isPrefixOf(u) ? u.length === r && (_ = _.add(a)) : i.done();
-		}).next(() => this.us(e, _));
-	}
-	us(e, t) {
-		const n = [], r = [];
-		return t.forEach((t) => {
-			r.push(__PRIVATE_mutationsStore(e).get(t).next((e) => {
-				if (null === e) throw ke(35274, { batchId: t });
-				__PRIVATE_hardAssert(e.userId === this.userId, 9748, "Unexpected user for mutation batch", {
-					userId: e.userId,
-					batchId: t
-				}), n.push(__PRIVATE_fromDbMutationBatch(this.serializer, e));
-			}));
-		}), PersistencePromise.waitFor(r).next(() => n);
-	}
-	removeMutationBatch(e, t) {
-		return removeMutationBatch(e.Xi, this.userId, t).next((n) => (e.addOnCommittedListener(() => {
-			this.cs(t.batchId);
-		}), PersistencePromise.forEach(n, (t) => this.referenceDelegate.markPotentiallyOrphaned(e, t))));
-	}
-	/**
-	* Clears the cached keys for a mutation batch. This method should be
-	* called by secondary clients after they process mutation updates.
-	*
-	* Note that this method does not have to be called from primary clients as
-	* the corresponding cache entries are cleared when an acknowledged or
-	* rejected batch is removed from the mutation queue.
-	*/
-	cs(e) {
-		delete this.ts[e];
-	}
-	performConsistencyCheck(e) {
-		return this.checkEmpty(e).next((t) => {
-			if (!t) return PersistencePromise.resolve();
-			const n = IDBKeyRange.lowerBound(
-				/**
-				* Creates a [userId] key for use in the DbDocumentMutations index to iterate
-				* over all of a user's document mutations.
-				*/
-				function __PRIVATE_newDbDocumentMutationPrefixForUser(e) {
-					return [e];
-				}(this.userId)
-			), r = [];
-			return __PRIVATE_documentMutationsStore(e).oi({ range: n }, (e, t, n) => {
-				if (e[0] === this.userId) {
-					const t = __PRIVATE_decodeResourcePath(e[1]);
-					r.push(t);
-				} else n.done();
-			}).next(() => {
-				__PRIVATE_hardAssert(0 === r.length, 56720, { ls: r.map((e) => e.canonicalString()) });
-			});
-		});
-	}
-	containsKey(e, t) {
-		return __PRIVATE_mutationQueueContainsKey(e, this.userId, t);
-	}
-	/** Returns the mutation queue's metadata from IndexedDb. */
-	Es(e) {
-		return __PRIVATE_mutationQueuesStore(e).get(this.userId).next((e) => e || {
-			userId: this.userId,
-			lastAcknowledgedBatchId: fn,
-			lastStreamToken: ""
-		});
-	}
-};
-/**
-* @returns true if the mutation queue for the given user contains a pending
-*         mutation for the given key.
-*/ function __PRIVATE_mutationQueueContainsKey(e, t, n) {
-	const r = __PRIVATE_newDbDocumentMutationPrefixForPath(t, n.path), i = r[1], s = IDBKeyRange.lowerBound(r);
-	let _ = false;
-	return __PRIVATE_documentMutationsStore(e).oi({
-		range: s,
-		_i: true
-	}, (e, n, r) => {
-		const [s, o, a] = e;
-		s === t && o === i && (_ = true), r.done();
-	}).next(() => _);
-}
-/** Returns true if any mutation queue contains the given document. */
-/**
-* Helper to get a typed SimpleDbStore for the mutations object store.
-*/
-function __PRIVATE_mutationsStore(e) {
-	return __PRIVATE_getStore(e, Jr);
-}
-/**
-* Helper to get a typed SimpleDbStore for the mutationQueues object store.
-*/ function __PRIVATE_documentMutationsStore(e) {
-	return __PRIVATE_getStore(e, ti);
-}
-/**
-* Helper to get a typed SimpleDbStore for the mutationQueues object store.
-*/ function __PRIVATE_mutationQueuesStore(e) {
-	return __PRIVATE_getStore(e, zr);
-}
 /**
 * @license
 * Copyright 2020 Google LLC
@@ -52835,58 +51030,7 @@ function __PRIVATE_mutationsStore(e) {
 * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 * See the License for the specific language governing permissions and
 * limitations under the License.
-*/ var __PRIVATE_IndexedDbBundleCache = class {
-	getBundleMetadata(e, t) {
-		return __PRIVATE_bundlesStore(e).get(t).next((e) => {
-			if (e) return function __PRIVATE_fromDbBundle(e) {
-				return {
-					id: e.bundleId,
-					createTime: __PRIVATE_fromDbTimestamp(e.createTime),
-					version: e.version
-				};
-			}(e);
-		});
-	}
-	saveBundleMetadata(e, t) {
-		return __PRIVATE_bundlesStore(e).put(function __PRIVATE_toDbBundle(e) {
-			return {
-				bundleId: e.id,
-				createTime: __PRIVATE_toDbTimestamp(__PRIVATE_fromVersion(e.createTime)),
-				version: e.version
-			};
-		}(t));
-	}
-	getNamedQuery(e, t) {
-		return __PRIVATE_namedQueriesStore(e).get(t).next((e) => {
-			if (e) return function __PRIVATE_fromDbNamedQuery(e) {
-				return {
-					name: e.name,
-					query: __PRIVATE_fromBundledQuery(e.bundledQuery),
-					readTime: __PRIVATE_fromDbTimestamp(e.readTime)
-				};
-			}(e);
-		});
-	}
-	saveNamedQuery(e, t) {
-		return __PRIVATE_namedQueriesStore(e).put(function __PRIVATE_toDbNamedQuery(e) {
-			return {
-				name: e.name,
-				readTime: __PRIVATE_toDbTimestamp(__PRIVATE_fromVersion(e.readTime)),
-				bundledQuery: e.bundledQuery
-			};
-		}(t));
-	}
-};
-/**
-* Helper to get a typed SimpleDbStore for the bundles object store.
-*/ function __PRIVATE_bundlesStore(e) {
-	return __PRIVATE_getStore(e, pi);
-}
-/**
-* Helper to get a typed SimpleDbStore for the namedQueries object store.
-*/ function __PRIVATE_namedQueriesStore(e) {
-	return __PRIVATE_getStore(e, yi);
-}
+*/
 /**
 * @license
 * Copyright 2022 Google LLC
@@ -52904,117 +51048,6 @@ function __PRIVATE_mutationsStore(e) {
 * limitations under the License.
 */
 /**
-* Implementation of DocumentOverlayCache using IndexedDb.
-*/ var __PRIVATE_IndexedDbDocumentOverlayCache = class __PRIVATE_IndexedDbDocumentOverlayCache {
-	/**
-	* @param serializer - The document serializer.
-	* @param userId - The userId for which we are accessing overlays.
-	*/
-	constructor(e, t) {
-		this.serializer = e, this.userId = t;
-	}
-	static ns(e, t) {
-		const n = t.uid || "";
-		return new __PRIVATE_IndexedDbDocumentOverlayCache(e, n);
-	}
-	getOverlay(e, t) {
-		return __PRIVATE_documentOverlayStore(e).get(__PRIVATE_toDbDocumentOverlayKey(this.userId, t)).next((e) => e ? __PRIVATE_fromDbDocumentOverlay(this.serializer, e) : null);
-	}
-	getOverlays(e, t) {
-		const n = __PRIVATE_newOverlayMap();
-		return PersistencePromise.forEach(t, (t) => this.getOverlay(e, t).next((e) => {
-			null !== e && n.set(t, e);
-		})).next(() => n);
-	}
-	getAllOverlays(e, t) {
-		const n = __PRIVATE_newOverlayMap();
-		return __PRIVATE_documentOverlayStore(e).oi((e, r) => {
-			const i = __PRIVATE_fromDbDocumentOverlay(this.serializer, r);
-			i.largestBatchId > t && n.set(i.getKey(), i);
-		}).next(() => n);
-	}
-	saveOverlays(e, t, n) {
-		const r = [];
-		return n.forEach((n, i) => {
-			const s = new Overlay(t, i);
-			r.push(this.hs(e, s));
-		}), PersistencePromise.waitFor(r);
-	}
-	removeOverlaysForBatchId(e, t, n) {
-		const r = /* @__PURE__ */ new Set();
-		t.forEach((e) => r.add(__PRIVATE_encodeResourcePath(e.getCollectionPath())));
-		const i = [];
-		return r.forEach((t) => {
-			const r = IDBKeyRange.bound([
-				this.userId,
-				t,
-				n
-			], [
-				this.userId,
-				t,
-				n + 1
-			], false, true);
-			i.push(__PRIVATE_documentOverlayStore(e).si(ki, r));
-		}), PersistencePromise.waitFor(i);
-	}
-	getOverlaysForCollection(e, t, n) {
-		const r = __PRIVATE_newOverlayMap(), i = __PRIVATE_encodeResourcePath(t), s = IDBKeyRange.bound([
-			this.userId,
-			i,
-			n
-		], [
-			this.userId,
-			i,
-			Number.POSITIVE_INFINITY
-		], true);
-		return __PRIVATE_documentOverlayStore(e).ni(ki, s).next((e) => {
-			for (const t of e) {
-				const e = __PRIVATE_fromDbDocumentOverlay(this.serializer, t);
-				r.set(e.getKey(), e);
-			}
-			return r;
-		});
-	}
-	getOverlaysForCollectionGroup(e, t, n, r) {
-		const i = __PRIVATE_newOverlayMap();
-		let s;
-		const _ = IDBKeyRange.bound([
-			this.userId,
-			t,
-			n
-		], [
-			this.userId,
-			t,
-			Number.POSITIVE_INFINITY
-		], true);
-		return __PRIVATE_documentOverlayStore(e).oi({
-			index: qi,
-			range: _
-		}, (e, t, n) => {
-			const _ = __PRIVATE_fromDbDocumentOverlay(this.serializer, t);
-			i.size() < r || _.largestBatchId === s ? (i.set(_.getKey(), _), s = _.largestBatchId) : n.done();
-		}).next(() => i);
-	}
-	hs(e, t) {
-		return __PRIVATE_documentOverlayStore(e).put(function __PRIVATE_toDbDocumentOverlay(e, t, n) {
-			const [r, i, s] = __PRIVATE_toDbDocumentOverlayKey(t, n.mutation.key);
-			return {
-				userId: t,
-				collectionPath: i,
-				documentId: s,
-				collectionGroup: n.mutation.key.getCollectionGroup(),
-				largestBatchId: n.largestBatchId,
-				overlayMutation: toMutation(e.es, n.mutation)
-			};
-		}(this.serializer, this.userId, t));
-	}
-};
-/**
-* Helper to get a typed SimpleDbStore for the document overlay object store.
-*/ function __PRIVATE_documentOverlayStore(e) {
-	return __PRIVATE_getStore(e, $i);
-}
-/**
 * @license
 * Copyright 2024 Google LLC
 *
@@ -53029,23 +51062,7 @@ function __PRIVATE_mutationsStore(e) {
 * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 * See the License for the specific language governing permissions and
 * limitations under the License.
-*/ var __PRIVATE_IndexedDbGlobalsCache = class {
-	Ts(e) {
-		return __PRIVATE_getStore(e, Wi);
-	}
-	getSessionToken(e) {
-		return this.Ts(e).get("sessionToken").next((e) => {
-			const t = e?.value;
-			return t ? ByteString.fromUint8Array(t) : ByteString.EMPTY_BYTE_STRING;
-		});
-	}
-	setSessionToken(e, t) {
-		return this.Ts(e).put({
-			name: "sessionToken",
-			value: t.toUint8Array()
-		});
-	}
-};
+*/
 /**
 * @license
 * Copyright 2021 Google LLC
@@ -53188,396 +51205,6 @@ __PRIVATE_FirestoreIndexValueWriter.$s = new __PRIVATE_FirestoreIndexValueWriter
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-/** These constants are taken from the backend. */
-var ts = 255;
-/**
-* Counts the number of zeros in a byte.
-*
-* Visible for testing.
-*/
-function __PRIVATE_numberOfLeadingZerosInByte(e) {
-	if (0 === e) return 8;
-	let t = 0;
-	return e >> 4 || (t += 4, e <<= 4), e >> 6 || (t += 2, e <<= 2), e >> 7 || (t += 1), t;
-}
-/** Counts the number of leading zeros in the given byte array. */
-/**
-* Returns the number of bytes required to store "value". Leading zero bytes
-* are skipped.
-*/
-function __PRIVATE_unsignedNumLength(e) {
-	const t = 64 - function __PRIVATE_numberOfLeadingZeros(e) {
-		let t = 0;
-		for (let n = 0; n < 8; ++n) {
-			const r = __PRIVATE_numberOfLeadingZerosInByte(255 & e[n]);
-			if (t += r, 8 !== r) break;
-		}
-		return t;
-	}(e);
-	return Math.ceil(t / 8);
-}
-/**
-* OrderedCodeWriter is a minimal-allocation implementation of the writing
-* behavior defined by the backend.
-*
-* The code is ported from its Java counterpart.
-*/ var __PRIVATE_OrderedCodeWriter = class {
-	constructor() {
-		this.buffer = /* @__PURE__ */ new Uint8Array(1024), this.position = 0;
-	}
-	Us(e) {
-		const t = e[Symbol.iterator]();
-		let n = t.next();
-		for (; !n.done;) this.ks(n.value), n = t.next();
-		this.Qs();
-	}
-	qs(e) {
-		const t = e[Symbol.iterator]();
-		let n = t.next();
-		for (; !n.done;) this.Ks(n.value), n = t.next();
-		this.Ws();
-	}
-	/** Writes utf8 bytes into this byte sequence, ascending. */ Gs(e) {
-		for (const t of e) {
-			const e = t.charCodeAt(0);
-			if (e < 128) this.ks(e);
-			else if (e < 2048) this.ks(960 | e >>> 6), this.ks(128 | 63 & e);
-			else if (t < "\ud800" || "\udbff" < t) this.ks(480 | e >>> 12), this.ks(128 | 63 & e >>> 6), this.ks(128 | 63 & e);
-			else {
-				const e = t.codePointAt(0);
-				this.ks(240 | e >>> 18), this.ks(128 | 63 & e >>> 12), this.ks(128 | 63 & e >>> 6), this.ks(128 | 63 & e);
-			}
-		}
-		this.Qs();
-	}
-	/** Writes utf8 bytes into this byte sequence, descending */ js(e) {
-		for (const t of e) {
-			const e = t.charCodeAt(0);
-			if (e < 128) this.Ks(e);
-			else if (e < 2048) this.Ks(960 | e >>> 6), this.Ks(128 | 63 & e);
-			else if (t < "\ud800" || "\udbff" < t) this.Ks(480 | e >>> 12), this.Ks(128 | 63 & e >>> 6), this.Ks(128 | 63 & e);
-			else {
-				const e = t.codePointAt(0);
-				this.Ks(240 | e >>> 18), this.Ks(128 | 63 & e >>> 12), this.Ks(128 | 63 & e >>> 6), this.Ks(128 | 63 & e);
-			}
-		}
-		this.Ws();
-	}
-	zs(e) {
-		const t = this.Hs(e), n = __PRIVATE_unsignedNumLength(t);
-		this.Js(1 + n), this.buffer[this.position++] = 255 & n;
-		for (let e = t.length - n; e < t.length; ++e) this.buffer[this.position++] = 255 & t[e];
-	}
-	Ys(e) {
-		const t = this.Hs(e), n = __PRIVATE_unsignedNumLength(t);
-		this.Js(1 + n), this.buffer[this.position++] = ~(255 & n);
-		for (let e = t.length - n; e < t.length; ++e) this.buffer[this.position++] = ~(255 & t[e]);
-	}
-	/**
-	* Writes the "infinity" byte sequence that sorts after all other byte
-	* sequences written in ascending order.
-	*/ Zs() {
-		this.Xs(ts), this.Xs(255);
-	}
-	/**
-	* Writes the "infinity" byte sequence that sorts before all other byte
-	* sequences written in descending order.
-	*/ e_() {
-		this.t_(ts), this.t_(255);
-	}
-	/**
-	* Resets the buffer such that it is the same as when it was newly
-	* constructed.
-	*/ reset() {
-		this.position = 0;
-	}
-	seed(e) {
-		this.Js(e.length), this.buffer.set(e, this.position), this.position += e.length;
-	}
-	/** Makes a copy of the encoded bytes in this buffer.  */ n_() {
-		return this.buffer.slice(0, this.position);
-	}
-	/**
-	* Encodes `val` into an encoding so that the order matches the IEEE 754
-	* floating-point comparison results with the following exceptions:
-	*   -0.0 < 0.0
-	*   all non-NaN < NaN
-	*   NaN = NaN
-	*/ Hs(e) {
-		const t = function __PRIVATE_doubleToLongBits(e) {
-			const t = /* @__PURE__ */ new DataView(/* @__PURE__ */ new ArrayBuffer(8));
-			return t.setFloat64(0, e, false), new Uint8Array(t.buffer);
-		}(e), n = !!(128 & t[0]);
-		t[0] ^= n ? 255 : 128;
-		for (let e = 1; e < t.length; ++e) t[e] ^= n ? 255 : 0;
-		return t;
-	}
-	/** Writes a single byte ascending to the buffer. */ ks(e) {
-		const t = 255 & e;
-		0 === t ? (this.Xs(0), this.Xs(255)) : t === ts ? (this.Xs(ts), this.Xs(0)) : this.Xs(t);
-	}
-	/** Writes a single byte descending to the buffer.  */ Ks(e) {
-		const t = 255 & e;
-		0 === t ? (this.t_(0), this.t_(255)) : t === ts ? (this.t_(ts), this.t_(0)) : this.t_(e);
-	}
-	Qs() {
-		this.Xs(0), this.Xs(1);
-	}
-	Ws() {
-		this.t_(0), this.t_(1);
-	}
-	Xs(e) {
-		this.Js(1), this.buffer[this.position++] = e;
-	}
-	t_(e) {
-		this.Js(1), this.buffer[this.position++] = ~e;
-	}
-	Js(e) {
-		const t = e + this.position;
-		if (t <= this.buffer.length) return;
-		let n = 2 * this.buffer.length;
-		n < t && (n = t);
-		const r = new Uint8Array(n);
-		r.set(this.buffer), this.buffer = r;
-	}
-};
-var __PRIVATE_AscendingIndexByteEncoder = class {
-	constructor(e) {
-		this.r_ = e;
-	}
-	ys(e) {
-		this.r_.Us(e);
-	}
-	Ls(e) {
-		this.r_.Gs(e);
-	}
-	Vs(e) {
-		this.r_.zs(e);
-	}
-	Rs() {
-		this.r_.Zs();
-	}
-};
-var __PRIVATE_DescendingIndexByteEncoder = class {
-	constructor(e) {
-		this.r_ = e;
-	}
-	ys(e) {
-		this.r_.qs(e);
-	}
-	Ls(e) {
-		this.r_.js(e);
-	}
-	Vs(e) {
-		this.r_.Ys(e);
-	}
-	Rs() {
-		this.r_.e_();
-	}
-};
-/**
-* Implements `DirectionalIndexByteEncoder` using `OrderedCodeWriter` for the
-* actual encoding.
-*/ var __PRIVATE_IndexByteEncoder = class {
-	constructor() {
-		this.r_ = new __PRIVATE_OrderedCodeWriter(), this.ascending = new __PRIVATE_AscendingIndexByteEncoder(this.r_), this.descending = new __PRIVATE_DescendingIndexByteEncoder(this.r_);
-	}
-	seed(e) {
-		this.r_.seed(e);
-	}
-	i_(e) {
-		return 0 === e ? this.ascending : this.descending;
-	}
-	n_() {
-		return this.r_.n_();
-	}
-	reset() {
-		this.r_.reset();
-	}
-};
-/**
-* @license
-* Copyright 2022 Google LLC
-*
-* Licensed under the Apache License, Version 2.0 (the "License");
-* you may not use this file except in compliance with the License.
-* You may obtain a copy of the License at
-*
-*   http://www.apache.org/licenses/LICENSE-2.0
-*
-* Unless required by applicable law or agreed to in writing, software
-* distributed under the License is distributed on an "AS IS" BASIS,
-* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-* See the License for the specific language governing permissions and
-* limitations under the License.
-*/
-/** Represents an index entry saved by the SDK in persisted storage. */ var __PRIVATE_IndexEntry = class __PRIVATE_IndexEntry {
-	constructor(e, t, n, r) {
-		this.s_ = e, this.__ = t, this.o_ = n, this.a_ = r;
-	}
-	/**
-	* Returns an IndexEntry entry that sorts immediately after the current
-	* directional value.
-	*/ u_() {
-		const e = this.a_.length, t = 0 === e || 255 === this.a_[e - 1] ? e + 1 : e, n = new Uint8Array(t);
-		return n.set(this.a_, 0), t !== e ? n.set([0], this.a_.length) : ++n[n.length - 1], new __PRIVATE_IndexEntry(this.s_, this.__, this.o_, n);
-	}
-	c_(e, t, n) {
-		return {
-			indexId: this.s_,
-			uid: e,
-			arrayValue: __PRIVATE_encodeKeySafeBytes(this.o_),
-			directionalValue: __PRIVATE_encodeKeySafeBytes(this.a_),
-			orderedDocumentKey: __PRIVATE_encodeKeySafeBytes(t),
-			documentKey: n.path.toArray()
-		};
-	}
-	l_(e, t, n) {
-		const r = this.c_(e, t, n);
-		return [
-			r.indexId,
-			r.uid,
-			r.arrayValue,
-			r.directionalValue,
-			r.orderedDocumentKey,
-			r.documentKey
-		];
-	}
-};
-function __PRIVATE_indexEntryComparator(e, t) {
-	let n = e.s_ - t.s_;
-	return 0 !== n ? n : (n = __PRIVATE_compareByteArrays(e.o_, t.o_), 0 !== n ? n : (n = __PRIVATE_compareByteArrays(e.a_, t.a_), 0 !== n ? n : Ee.comparator(e.__, t.__)));
-}
-function __PRIVATE_compareByteArrays(e, t) {
-	for (let n = 0; n < e.length && n < t.length; ++n) {
-		const r = e[n] - t[n];
-		if (0 !== r) return r;
-	}
-	return e.length - t.length;
-}
-/**
-* Workaround for WebKit bug: https://bugs.webkit.org/show_bug.cgi?id=292721
-* Create a key safe representation of Uint8Array values.
-* If the browser is detected as Safari or WebKit, then
-* the input array will be converted to "sortable byte string".
-* Otherwise, the input array will be returned in its original type.
-*/ function __PRIVATE_encodeKeySafeBytes(e) {
-	return isSafariOrWebkit() ? function __PRIVATE_encodeUint8ArrayToSortableString(e) {
-		let t = "";
-		for (let n = 0; n < e.length; n++) t += String.fromCharCode(e[n]);
-		return t;
-	}(e) : e;
-}
-/**
-* Reverts the key safe representation of Uint8Array (created by
-* encodeKeySafeBytes) to a normal Uint8Array.
-*/ function __PRIVATE_decodeKeySafeBytes(e) {
-	return "string" != typeof e ? e : function __PRIVATE_decodeSortableStringToUint8Array(e) {
-		const t = new Uint8Array(e.length);
-		for (let n = 0; n < e.length; n++) t[n] = e.charCodeAt(n);
-		return t;
-	}(e);
-	/**
-	* @license
-	* Copyright 2022 Google LLC
-	*
-	* Licensed under the Apache License, Version 2.0 (the "License");
-	* you may not use this file except in compliance with the License.
-	* You may obtain a copy of the License at
-	*
-	*   http://www.apache.org/licenses/LICENSE-2.0
-	*
-	* Unless required by applicable law or agreed to in writing, software
-	* distributed under the License is distributed on an "AS IS" BASIS,
-	* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-	* See the License for the specific language governing permissions and
-	* limitations under the License.
-	*/
-}
-var __PRIVATE_TargetIndexMatcher = class {
-	constructor(e) {
-		this.E_ = new SortedSet((e, t) => sn.comparator(e.field, t.field)), this.collectionId = null != e.collectionGroup ? e.collectionGroup : e.path.lastSegment(), this.h_ = e.orderBy, this.T_ = [];
-		for (const t of e.filters) {
-			const e = t;
-			e.isInequality() ? this.E_ = this.E_.add(e) : this.T_.push(e);
-		}
-	}
-	get P_() {
-		return this.E_.size > 1;
-	}
-	/**
-	* Returns whether the index can be used to serve the TargetIndexMatcher's
-	* target.
-	*
-	* An index is considered capable of serving the target when:
-	* - The target uses all index segments for its filters and orderBy clauses.
-	*   The target can have additional filter and orderBy clauses, but not
-	*   fewer.
-	* - If an ArrayContains/ArrayContainsAnyfilter is used, the index must also
-	*   have a corresponding `CONTAINS` segment.
-	* - All directional index segments can be mapped to the target as a series of
-	*   equality filters, a single inequality filter and a series of orderBy
-	*   clauses.
-	* - The segments that represent the equality filters may appear out of order.
-	* - The optional segment for the inequality filter must appear after all
-	*   equality segments.
-	* - The segments that represent that orderBy clause of the target must appear
-	*   in order after all equality and inequality segments. Single orderBy
-	*   clauses cannot be skipped, but a continuous orderBy suffix may be
-	*   omitted.
-	*/ I_(e) {
-		if (__PRIVATE_hardAssert(e.collectionGroup === this.collectionId, 49279), this.P_) return false;
-		const t = __PRIVATE_fieldIndexGetArraySegment(e);
-		if (void 0 !== t && !this.R_(t)) return false;
-		const n = __PRIVATE_fieldIndexGetDirectionalSegments(e);
-		let r = /* @__PURE__ */ new Set(), i = 0, s = 0;
-		for (; i < n.length && this.R_(n[i]); ++i) r = r.add(n[i].fieldPath.canonicalString());
-		if (i === n.length) return true;
-		if (this.E_.size > 0) {
-			const e = this.E_.getIterator().getNext();
-			if (!r.has(e.field.canonicalString())) {
-				const t = n[i];
-				if (!this.A_(e, t) || !this.V_(this.h_[s++], t)) return false;
-			}
-			++i;
-		}
-		for (; i < n.length; ++i) {
-			const e = n[i];
-			if (s >= this.h_.length || !this.V_(this.h_[s++], e)) return false;
-		}
-		return true;
-	}
-	/**
-	* Returns a full matched field index for this target. Currently multiple
-	* inequality query is not supported so function returns null.
-	*/ d_() {
-		if (this.P_) return null;
-		let e = new SortedSet(sn.comparator);
-		const t = [];
-		for (const n of this.T_) {
-			if (n.field.isKeyField()) continue;
-			if ("array-contains" === n.op || "array-contains-any" === n.op) t.push(new dt(n.field, 2));
-			else {
-				if (e.has(n.field)) continue;
-				e = e.add(n.field), t.push(new dt(n.field, 0));
-			}
-		}
-		for (const n of this.h_) n.field.isKeyField() || e.has(n.field) || (e = e.add(n.field), t.push(new dt(n.field, "asc" === n.dir ? 0 : 1)));
-		return new ut(ut.UNKNOWN_ID, this.collectionId, t, lt.empty());
-	}
-	R_(e) {
-		for (const t of this.T_) if (this.A_(t, e)) return true;
-		return false;
-	}
-	A_(e, t) {
-		if (void 0 === e || !e.field.isEqual(t.fieldPath)) return false;
-		const n = "array-contains" === e.op || "array-contains-any" === e.op;
-		return 2 === t.kind === n;
-	}
-	V_(e, t) {
-		return !!e.field.isEqual(t.fieldPath) && (0 === t.kind && "asc" === e.dir || 1 === t.kind && "desc" === e.dir);
-	}
-};
 /**
 * @license
 * Copyright 2022 Google LLC
@@ -53595,107 +51222,37 @@ var __PRIVATE_TargetIndexMatcher = class {
 * limitations under the License.
 */
 /**
-* Provides utility functions that help with boolean logic transformations needed for handling
-* complex filters used in queries.
+* @license
+* Copyright 2022 Google LLC
+*
+* Licensed under the Apache License, Version 2.0 (the "License");
+* you may not use this file except in compliance with the License.
+* You may obtain a copy of the License at
+*
+*   http://www.apache.org/licenses/LICENSE-2.0
+*
+* Unless required by applicable law or agreed to in writing, software
+* distributed under the License is distributed on an "AS IS" BASIS,
+* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+* See the License for the specific language governing permissions and
+* limitations under the License.
 */
 /**
-* The `in` filter is only a syntactic sugar over a disjunction of equalities. For instance: `a in
-* [1,2,3]` is in fact `a==1 || a==2 || a==3`. This method expands any `in` filter in the given
-* input into a disjunction of equality filters and returns the expanded filter.
-*/ function __PRIVATE_computeInExpansion(e) {
-	if (__PRIVATE_hardAssert(e instanceof pe || e instanceof oe, 20012), e instanceof pe) {
-		if (e instanceof __PRIVATE_InFilter) {
-			const t = e.value.arrayValue?.values?.map((t) => pe.create(e.field, "==", t)) || [];
-			return oe.create(t, "or");
-		}
-		return e;
-	}
-	const t = e.filters.map((e) => __PRIVATE_computeInExpansion(e));
-	return oe.create(t, e.op);
-}
-/**
-* Given a composite filter, returns the list of terms in its disjunctive normal form.
+* @license
+* Copyright 2022 Google LLC
 *
-* <p>Each element in the return value is one term of the resulting DNF. For instance: For the
-* input: (A || B) && C, the DNF form is: (A && C) || (B && C), and the return value is a list
-* with two elements: a composite filter that performs (A && C), and a composite filter that
-* performs (B && C).
+* Licensed under the Apache License, Version 2.0 (the "License");
+* you may not use this file except in compliance with the License.
+* You may obtain a copy of the License at
 *
-* @param filter - the composite filter to calculate DNF transform for.
-* @returns the terms in the DNF transform.
-*/ function __PRIVATE_getDnfTerms(e) {
-	if (0 === e.getFilters().length) return [];
-	const t = __PRIVATE_computeDistributedNormalForm(__PRIVATE_computeInExpansion(e));
-	return __PRIVATE_hardAssert(__PRIVATE_isDisjunctiveNormalForm(t), 7391), __PRIVATE_isSingleFieldFilter(t) || __PRIVATE_isFlatConjunction(t) ? [t] : t.getFilters();
-}
-/** Returns true if the given filter is a single field filter. e.g. (a == 10). */ function __PRIVATE_isSingleFieldFilter(e) {
-	return e instanceof pe;
-}
-/**
-* Returns true if the given filter is the conjunction of one or more field filters. e.g. (a == 10
-* && b == 20)
-*/ function __PRIVATE_isFlatConjunction(e) {
-	return e instanceof oe && __PRIVATE_compositeFilterIsFlatConjunction(e);
-}
-/**
-* Returns whether or not the given filter is in disjunctive normal form (DNF).
+*   http://www.apache.org/licenses/LICENSE-2.0
 *
-* <p>In boolean logic, a disjunctive normal form (DNF) is a canonical normal form of a logical
-* formula consisting of a disjunction of conjunctions; it can also be described as an OR of ANDs.
-*
-* <p>For more info, visit: https://en.wikipedia.org/wiki/Disjunctive_normal_form
-*/ function __PRIVATE_isDisjunctiveNormalForm(e) {
-	return __PRIVATE_isSingleFieldFilter(e) || __PRIVATE_isFlatConjunction(e) || function __PRIVATE_isDisjunctionOfFieldFiltersAndFlatConjunctions(e) {
-		if (e instanceof oe && __PRIVATE_compositeFilterIsDisjunction(e)) {
-			for (const t of e.getFilters()) if (!__PRIVATE_isSingleFieldFilter(t) && !__PRIVATE_isFlatConjunction(t)) return false;
-			return true;
-		}
-		return false;
-	}(e);
-}
-function __PRIVATE_computeDistributedNormalForm(e) {
-	if (__PRIVATE_hardAssert(e instanceof pe || e instanceof oe, 34018), e instanceof pe) return e;
-	if (1 === e.filters.length) return __PRIVATE_computeDistributedNormalForm(e.filters[0]);
-	const t = e.filters.map((e) => __PRIVATE_computeDistributedNormalForm(e));
-	let n = oe.create(t, e.op);
-	return n = __PRIVATE_applyAssociation(n), __PRIVATE_isDisjunctiveNormalForm(n) ? n : (__PRIVATE_hardAssert(n instanceof oe, 64498), __PRIVATE_hardAssert(__PRIVATE_compositeFilterIsConjunction(n), 40251), __PRIVATE_hardAssert(n.filters.length > 1, 57927), n.filters.reduce((e, t) => __PRIVATE_applyDistribution(e, t)));
-}
-function __PRIVATE_applyDistribution(e, t) {
-	let n;
-	return __PRIVATE_hardAssert(e instanceof pe || e instanceof oe, 38388), __PRIVATE_hardAssert(t instanceof pe || t instanceof oe, 25473), n = e instanceof pe ? t instanceof pe ? function __PRIVATE_applyDistributionFieldFilters(e, t) {
-		return oe.create([e, t], "and");
-	}(e, t) : __PRIVATE_applyDistributionFieldAndCompositeFilters(e, t) : t instanceof pe ? __PRIVATE_applyDistributionFieldAndCompositeFilters(t, e) : function __PRIVATE_applyDistributionCompositeFilters(e, t) {
-		if (__PRIVATE_hardAssert(e.filters.length > 0 && t.filters.length > 0, 48005), __PRIVATE_compositeFilterIsConjunction(e) && __PRIVATE_compositeFilterIsConjunction(t)) return __PRIVATE_compositeFilterWithAddedFilters(e, t.getFilters());
-		const n = __PRIVATE_compositeFilterIsDisjunction(e) ? e : t, r = __PRIVATE_compositeFilterIsDisjunction(e) ? t : e, i = n.filters.map((e) => __PRIVATE_applyDistribution(e, r));
-		return oe.create(i, "or");
-	}(e, t), __PRIVATE_applyAssociation(n);
-}
-function __PRIVATE_applyDistributionFieldAndCompositeFilters(e, t) {
-	if (__PRIVATE_compositeFilterIsConjunction(t)) return __PRIVATE_compositeFilterWithAddedFilters(t, e.getFilters());
-	{
-		const n = t.filters.map((t) => __PRIVATE_applyDistribution(e, t));
-		return oe.create(n, "or");
-	}
-}
-/**
-* Applies the associativity property to the given filter and returns the resulting filter.
-*
-* <ul>
-*   <li>A | (B | C) == (A | B) | C == (A | B | C)
-*   <li>A & (B & C) == (A & B) & C == (A & B & C)
-* </ul>
-*
-* <p>For more info, visit: https://en.wikipedia.org/wiki/Associative_property#Propositional_logic
-*/ function __PRIVATE_applyAssociation(e) {
-	if (__PRIVATE_hardAssert(e instanceof pe || e instanceof oe, 11850), e instanceof pe) return e;
-	const t = e.getFilters();
-	if (1 === t.length) return __PRIVATE_applyAssociation(t[0]);
-	if (__PRIVATE_compositeFilterIsFlat(e)) return e;
-	const n = t.map((e) => __PRIVATE_applyAssociation(e)), r = [];
-	return n.forEach((t) => {
-		t instanceof pe ? r.push(t) : t instanceof oe && (t.op === e.op ? r.push(...t.filters) : r.push(t));
-	}), 1 === r.length ? r[0] : oe.create(r, e.op);
-}
+* Unless required by applicable law or agreed to in writing, software
+* distributed under the License is distributed on an "AS IS" BASIS,
+* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+* See the License for the specific language governing permissions and
+* limitations under the License.
+*/
 /**
 * @license
 * Copyright 2019 Google LLC
@@ -53796,425 +51353,7 @@ function __PRIVATE_applyDistributionFieldAndCompositeFilters(e, t) {
 * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 * See the License for the specific language governing permissions and
 * limitations under the License.
-*/ var ns = "IndexedDbIndexManager";
-var rs = /* @__PURE__ */ new Uint8Array(0);
-/**
-* A persisted implementation of IndexManager.
-*
-* PORTING NOTE: Unlike iOS and Android, the Web SDK does not memoize index
-* data as it supports multi-tab access.
 */
-var __PRIVATE_IndexedDbIndexManager = class {
-	constructor(e, t) {
-		this.databaseId = t, this.m_ = new __PRIVATE_MemoryCollectionParentIndex(), this.p_ = new ObjectMap((e) => __PRIVATE_canonifyTarget(e), (e, t) => __PRIVATE_targetEquals(e, t)), this.uid = e.uid || "";
-	}
-	/**
-	* Adds a new entry to the collection parent index.
-	*
-	* Repeated calls for the same collectionPath should be avoided within a
-	* transaction as IndexedDbIndexManager only caches writes once a transaction
-	* has been committed.
-	*/ addToCollectionParentIndex(e, t) {
-		if (!this.m_.has(t)) {
-			const n = t.lastSegment(), r = t.popLast();
-			e.addOnCommittedListener(() => {
-				this.m_.add(t);
-			});
-			const i = {
-				collectionId: n,
-				parent: __PRIVATE_encodeResourcePath(r)
-			};
-			return __PRIVATE_collectionParentsStore(e).put(i);
-		}
-		return PersistencePromise.resolve();
-	}
-	getCollectionParents(e, t) {
-		const n = [], r = IDBKeyRange.bound([t, ""], [__PRIVATE_immediateSuccessor(t), ""], false, true);
-		return __PRIVATE_collectionParentsStore(e).ni(r).next((e) => {
-			for (const r of e) {
-				if (r.collectionId !== t) break;
-				n.push(__PRIVATE_decodeResourcePath(r.parent));
-			}
-			return n;
-		});
-	}
-	addFieldIndex(e, t) {
-		const n = __PRIVATE_indexConfigurationStore(e), r = function __PRIVATE_toDbIndexConfiguration(e) {
-			return {
-				indexId: e.indexId,
-				collectionGroup: e.collectionGroup,
-				fields: e.fields.map((e) => [e.fieldPath.canonicalString(), e.kind])
-			};
-		}(t);
-		delete r.indexId;
-		const i = n.add(r);
-		if (t.indexState) {
-			const n = __PRIVATE_indexStateStore(e);
-			return i.next((e) => {
-				n.put(__PRIVATE_toDbIndexState(e, this.uid, t.indexState.sequenceNumber, t.indexState.offset));
-			});
-		}
-		return i.next();
-	}
-	deleteFieldIndex(e, t) {
-		const n = __PRIVATE_indexConfigurationStore(e), r = __PRIVATE_indexStateStore(e), i = __PRIVATE_indexEntriesStore(e);
-		return n.delete(t.indexId).next(() => r.delete(IDBKeyRange.bound([t.indexId], [t.indexId + 1], false, true))).next(() => i.delete(IDBKeyRange.bound([t.indexId], [t.indexId + 1], false, true)));
-	}
-	deleteAllFieldIndexes(e) {
-		const t = __PRIVATE_indexConfigurationStore(e), n = __PRIVATE_indexEntriesStore(e), r = __PRIVATE_indexStateStore(e);
-		return t.si().next(() => n.si()).next(() => r.si());
-	}
-	createTargetIndexes(e, t) {
-		return PersistencePromise.forEach(this.g_(t), (t) => this.getIndexType(e, t).next((n) => {
-			if (0 === n || 1 === n) {
-				const n = new __PRIVATE_TargetIndexMatcher(t).d_();
-				if (null != n) return this.addFieldIndex(e, n);
-			}
-		}));
-	}
-	getDocumentsMatchingTarget(e, t) {
-		const n = __PRIVATE_indexEntriesStore(e);
-		let r = true;
-		const i = /* @__PURE__ */ new Map();
-		return PersistencePromise.forEach(this.g_(t), (t) => this.y_(e, t).next((e) => {
-			r && (r = !!e), i.set(t, e);
-		})).next(() => {
-			if (r) {
-				let e = __PRIVATE_documentKeySet();
-				const r = [];
-				return PersistencePromise.forEach(i, (i, s) => {
-					_t(ns, `Using index ${function __PRIVATE_fieldIndexToString(e) {
-						return `id=${e.indexId}|cg=${e.collectionGroup}|f=${e.fields.map((e) => `${e.fieldPath}:${e.kind}`).join(",")}`;
-					}(i)} to execute ${__PRIVATE_canonifyTarget(t)}`);
-					const _ = function __PRIVATE_targetGetArrayValues(e, t) {
-						const n = __PRIVATE_fieldIndexGetArraySegment(t);
-						if (void 0 === n) return null;
-						for (const t of __PRIVATE_targetGetFieldFiltersForPath(e, n.fieldPath)) switch (t.op) {
-							case "array-contains-any": return t.value.arrayValue.values || [];
-							case "array-contains": return [t.value];
-						}
-						return null;
-					}(s, i), o = function __PRIVATE_targetGetNotInValues(e, t) {
-						const n = /* @__PURE__ */ new Map();
-						for (const r of __PRIVATE_fieldIndexGetDirectionalSegments(t)) for (const t of __PRIVATE_targetGetFieldFiltersForPath(e, r.fieldPath)) switch (t.op) {
-							case "==":
-							case "in":
-								n.set(r.fieldPath.canonicalString(), t.value);
-								break;
-							case "not-in":
-							case "!=": return n.set(r.fieldPath.canonicalString(), t.value), Array.from(n.values());
-						}
-						return null;
-					}(s, i), a = function __PRIVATE_targetGetLowerBound(e, t) {
-						const n = [];
-						let r = true;
-						for (const i of __PRIVATE_fieldIndexGetDirectionalSegments(t)) {
-							const t = 0 === i.kind ? __PRIVATE_targetGetAscendingBound(e, i.fieldPath, e.startAt) : __PRIVATE_targetGetDescendingBound(e, i.fieldPath, e.startAt);
-							n.push(t.value), r && (r = t.inclusive);
-						}
-						return new Ae(n, r);
-					}(s, i), u = function __PRIVATE_targetGetUpperBound(e, t) {
-						const n = [];
-						let r = true;
-						for (const i of __PRIVATE_fieldIndexGetDirectionalSegments(t)) {
-							const t = 0 === i.kind ? __PRIVATE_targetGetDescendingBound(e, i.fieldPath, e.endAt) : __PRIVATE_targetGetAscendingBound(e, i.fieldPath, e.endAt);
-							n.push(t.value), r && (r = t.inclusive);
-						}
-						return new Ae(n, r);
-					}(s, i), c = this.w_(i, s, a), l = this.w_(i, s, u), E = this.b_(i, s, o), h = this.S_(i.indexId, _, c, a.inclusive, l, u.inclusive, E);
-					return PersistencePromise.forEach(h, (i) => n.ii(i, t.limit).next((t) => {
-						t.forEach((t) => {
-							const n = Ee.fromSegments(t.documentKey);
-							e.has(n) || (e = e.add(n), r.push(n));
-						});
-					}));
-				}).next(() => r);
-			}
-			return PersistencePromise.resolve(null);
-		});
-	}
-	g_(e) {
-		let t = this.p_.get(e);
-		if (t) return t;
-		if (0 === e.filters.length) t = [e];
-		else t = __PRIVATE_getDnfTerms(oe.create(e.filters, "and")).map((t) => __PRIVATE_newTarget(e.path, e.collectionGroup, e.orderBy, t.getFilters(), e.limit, e.startAt, e.endAt));
-		return this.p_.set(e, t), t;
-	}
-	/**
-	* Constructs a key range query on `DbIndexEntryStore` that unions all
-	* bounds.
-	*/ S_(e, t, n, r, i, s, _) {
-		const o = (null != t ? t.length : 1) * Math.max(n.length, i.length), a = o / (null != t ? t.length : 1), u = [];
-		for (let c = 0; c < o; ++c) {
-			const o = t ? this.x_(t[c / a]) : rs, l = this.v_(e, o, n[c % a], r), E = this.D_(e, o, i[c % a], s), h = _.map((t) => this.v_(e, o, t, true));
-			u.push(...this.createRange(l, E, h));
-		}
-		return u;
-	}
-	/** Generates the lower bound for `arrayValue` and `directionalValue`. */ v_(e, t, n, r) {
-		const i = new __PRIVATE_IndexEntry(e, Ee.empty(), t, n);
-		return r ? i : i.u_();
-	}
-	/** Generates the upper bound for `arrayValue` and `directionalValue`. */ D_(e, t, n, r) {
-		const i = new __PRIVATE_IndexEntry(e, Ee.empty(), t, n);
-		return r ? i.u_() : i;
-	}
-	y_(e, t) {
-		const n = new __PRIVATE_TargetIndexMatcher(t), r = null != t.collectionGroup ? t.collectionGroup : t.path.lastSegment();
-		return this.getFieldIndexes(e, r).next((e) => {
-			let t = null;
-			for (const r of e) n.I_(r) && (!t || r.fields.length > t.fields.length) && (t = r);
-			return t;
-		});
-	}
-	getIndexType(e, t) {
-		let n = 2;
-		const r = this.g_(t);
-		return PersistencePromise.forEach(r, (t) => this.y_(e, t).next((e) => {
-			e ? 0 !== n && e.fields.length < function __PRIVATE_targetGetSegmentCount(e) {
-				let t = new SortedSet(sn.comparator), n = false;
-				for (const r of e.filters) for (const e of r.getFlattenedFilters()) e.field.isKeyField() || ("array-contains" === e.op || "array-contains-any" === e.op ? n = true : t = t.add(e.field));
-				for (const n of e.orderBy) n.field.isKeyField() || (t = t.add(n.field));
-				return t.size + (n ? 1 : 0);
-			}(t) && (n = 1) : n = 0;
-		})).next(() => function __PRIVATE_targetHasLimit(e) {
-			return null !== e.limit;
-		}(t) && r.length > 1 && 2 === n ? 1 : n);
-	}
-	/**
-	* Returns the byte encoded form of the directional values in the field index.
-	* Returns `null` if the document does not have all fields specified in the
-	* index.
-	*/ C_(e, t) {
-		const n = new __PRIVATE_IndexByteEncoder();
-		for (const r of __PRIVATE_fieldIndexGetDirectionalSegments(e)) {
-			const e = t.data.field(r.fieldPath);
-			if (null == e) return null;
-			const i = n.i_(r.kind);
-			__PRIVATE_FirestoreIndexValueWriter.$s.Ps(e, i);
-		}
-		return n.n_();
-	}
-	/** Encodes a single value to the ascending index format. */ x_(e) {
-		const t = new __PRIVATE_IndexByteEncoder();
-		return __PRIVATE_FirestoreIndexValueWriter.$s.Ps(e, t.i_(0)), t.n_();
-	}
-	/**
-	* Returns an encoded form of the document key that sorts based on the key
-	* ordering of the field index.
-	*/ F_(e, t) {
-		const n = new __PRIVATE_IndexByteEncoder();
-		return __PRIVATE_FirestoreIndexValueWriter.$s.Ps(we(this.databaseId, t), n.i_(function __PRIVATE_fieldIndexGetKeyOrder(e) {
-			const t = __PRIVATE_fieldIndexGetDirectionalSegments(e);
-			return 0 === t.length ? 0 : t[t.length - 1].kind;
-		}(e))), n.n_();
-	}
-	/**
-	* Encodes the given field values according to the specification in `target`.
-	* For IN queries, a list of possible values is returned.
-	*/ b_(e, t, n) {
-		if (null === n) return [];
-		let r = [];
-		r.push(new __PRIVATE_IndexByteEncoder());
-		let i = 0;
-		for (const s of __PRIVATE_fieldIndexGetDirectionalSegments(e)) {
-			const e = n[i++];
-			for (const n of r) if (this.O_(t, s.fieldPath) && isArray(e)) r = this.M_(r, s, e);
-			else {
-				const t = n.i_(s.kind);
-				__PRIVATE_FirestoreIndexValueWriter.$s.Ps(e, t);
-			}
-		}
-		return this.N_(r);
-	}
-	/**
-	* Encodes the given bounds according to the specification in `target`. For IN
-	* queries, a list of possible values is returned.
-	*/ w_(e, t, n) {
-		return this.b_(e, t, n.position);
-	}
-	/** Returns the byte representation for the provided encoders. */ N_(e) {
-		const t = [];
-		for (let n = 0; n < e.length; ++n) t[n] = e[n].n_();
-		return t;
-	}
-	/**
-	* Creates a separate encoder for each element of an array.
-	*
-	* The method appends each value to all existing encoders (e.g. filter("a",
-	* "==", "a1").filter("b", "in", ["b1", "b2"]) becomes ["a1,b1", "a1,b2"]). A
-	* list of new encoders is returned.
-	*/ M_(e, t, n) {
-		const r = [...e], i = [];
-		for (const e of n.arrayValue.values || []) for (const n of r) {
-			const r = new __PRIVATE_IndexByteEncoder();
-			r.seed(n.n_()), __PRIVATE_FirestoreIndexValueWriter.$s.Ps(e, r.i_(t.kind)), i.push(r);
-		}
-		return i;
-	}
-	O_(e, t) {
-		return !!e.filters.find((e) => e instanceof pe && e.field.isEqual(t) && ("in" === e.op || "not-in" === e.op));
-	}
-	getFieldIndexes(e, t) {
-		const n = __PRIVATE_indexConfigurationStore(e), r = __PRIVATE_indexStateStore(e);
-		return (t ? n.ni(xi, IDBKeyRange.bound(t, t)) : n.ni()).next((e) => {
-			const t = [];
-			return PersistencePromise.forEach(e, (e) => r.get([e.indexId, this.uid]).next((n) => {
-				t.push(function __PRIVATE_fromDbIndexConfiguration(e, t) {
-					const n = t ? new lt(t.sequenceNumber, new IndexOffset(__PRIVATE_fromDbTimestamp(t.readTime), new Ee(__PRIVATE_decodeResourcePath(t.documentKey)), t.largestBatchId)) : lt.empty(), r = e.fields.map(([e, t]) => new dt(sn.fromServerFormat(e), t));
-					return new ut(e.indexId, e.collectionGroup, r, n);
-				}(e, n));
-			})).next(() => t);
-		});
-	}
-	getNextCollectionGroupToUpdate(e) {
-		return this.getFieldIndexes(e).next((e) => 0 === e.length ? null : (e.sort((e, t) => {
-			const n = e.indexState.sequenceNumber - t.indexState.sequenceNumber;
-			return 0 !== n ? n : __PRIVATE_primitiveComparator(e.collectionGroup, t.collectionGroup);
-		}), e[0].collectionGroup));
-	}
-	updateCollectionGroup(e, t, n) {
-		const r = __PRIVATE_indexConfigurationStore(e), i = __PRIVATE_indexStateStore(e);
-		return this.B_(e).next((e) => r.ni(xi, IDBKeyRange.bound(t, t)).next((t) => PersistencePromise.forEach(t, (t) => i.put(__PRIVATE_toDbIndexState(t.indexId, this.uid, e, n)))));
-	}
-	updateIndexEntries(e, t) {
-		const n = /* @__PURE__ */ new Map();
-		return PersistencePromise.forEach(t, (t, r) => {
-			const i = n.get(t.collectionGroup);
-			return (i ? PersistencePromise.resolve(i) : this.getFieldIndexes(e, t.collectionGroup)).next((i) => (n.set(t.collectionGroup, i), PersistencePromise.forEach(i, (n) => this.L_(e, t, n).next((t) => {
-				const i = this.U_(r, n);
-				return t.isEqual(i) ? PersistencePromise.resolve() : this.k_(e, r, n, t, i);
-			}))));
-		});
-	}
-	Q_(e, t, n, r) {
-		return __PRIVATE_indexEntriesStore(e).put(r.c_(this.uid, this.F_(n, t.key), t.key));
-	}
-	q_(e, t, n, r) {
-		return __PRIVATE_indexEntriesStore(e).delete(r.l_(this.uid, this.F_(n, t.key), t.key));
-	}
-	L_(e, t, n) {
-		const r = __PRIVATE_indexEntriesStore(e);
-		let i = new SortedSet(__PRIVATE_indexEntryComparator);
-		return r.oi({
-			index: Bi,
-			range: IDBKeyRange.only([
-				n.indexId,
-				this.uid,
-				__PRIVATE_encodeKeySafeBytes(this.F_(n, t))
-			])
-		}, (e, r) => {
-			i = i.add(new __PRIVATE_IndexEntry(n.indexId, t, __PRIVATE_decodeKeySafeBytes(r.arrayValue), __PRIVATE_decodeKeySafeBytes(r.directionalValue)));
-		}).next(() => i);
-	}
-	/** Creates the index entries for the given document. */ U_(e, t) {
-		let n = new SortedSet(__PRIVATE_indexEntryComparator);
-		const r = this.C_(t, e);
-		if (null == r) return n;
-		const i = __PRIVATE_fieldIndexGetArraySegment(t);
-		if (null != i) {
-			const s = e.data.field(i.fieldPath);
-			if (isArray(s)) for (const i of s.arrayValue.values || []) n = n.add(new __PRIVATE_IndexEntry(t.indexId, e.key, this.x_(i), r));
-		} else n = n.add(new __PRIVATE_IndexEntry(t.indexId, e.key, rs, r));
-		return n;
-	}
-	/**
-	* Updates the index entries for the provided document by deleting entries
-	* that are no longer referenced in `newEntries` and adding all newly added
-	* entries.
-	*/ k_(e, t, n, r, i) {
-		_t(ns, "Updating index entries for document '%s'", t.key);
-		const s = [];
-		return function __PRIVATE_diffSortedSets(e, t, n, r, i) {
-			const s = e.getIterator(), _ = t.getIterator();
-			let o = __PRIVATE_advanceIterator(s), a = __PRIVATE_advanceIterator(_);
-			for (; o || a;) {
-				let e = false, t = false;
-				if (o && a) {
-					const r = n(o, a);
-					r < 0 ? t = true : r > 0 && (e = true);
-				} else null != o ? t = true : e = true;
-				e ? (r(a), a = __PRIVATE_advanceIterator(_)) : t ? (i(o), o = __PRIVATE_advanceIterator(s)) : (o = __PRIVATE_advanceIterator(s), a = __PRIVATE_advanceIterator(_));
-			}
-		}(r, i, __PRIVATE_indexEntryComparator, (r) => {
-			s.push(this.Q_(e, t, n, r));
-		}, (r) => {
-			s.push(this.q_(e, t, n, r));
-		}), PersistencePromise.waitFor(s);
-	}
-	B_(e) {
-		let t = 1;
-		return __PRIVATE_indexStateStore(e).oi({
-			index: Fi,
-			reverse: true,
-			range: IDBKeyRange.upperBound([this.uid, Number.MAX_SAFE_INTEGER])
-		}, (e, n, r) => {
-			r.done(), t = n.sequenceNumber + 1;
-		}).next(() => t);
-	}
-	/**
-	* Returns a new set of IDB ranges that splits the existing range and excludes
-	* any values that match the `notInValue` from these ranges. As an example,
-	* '[foo > 2 && foo != 3]` becomes  `[foo > 2 && < 3, foo > 3]`.
-	*/ createRange(e, t, n) {
-		n = n.sort((e, t) => __PRIVATE_indexEntryComparator(e, t)).filter((e, t, n) => !t || 0 !== __PRIVATE_indexEntryComparator(e, n[t - 1]));
-		const r = [];
-		r.push(e);
-		for (const i of n) {
-			const n = __PRIVATE_indexEntryComparator(i, e), s = __PRIVATE_indexEntryComparator(i, t);
-			if (0 === n) r[0] = e.u_();
-			else if (n > 0 && s < 0) r.push(i), r.push(i.u_());
-			else if (s > 0) break;
-		}
-		r.push(t);
-		const i = [];
-		for (let e = 0; e < r.length; e += 2) {
-			if (this.K_(r[e], r[e + 1])) return [];
-			const t = r[e].l_(this.uid, rs, Ee.empty()), n = r[e + 1].l_(this.uid, rs, Ee.empty());
-			i.push(IDBKeyRange.bound(t, n));
-		}
-		return i;
-	}
-	K_(e, t) {
-		return __PRIVATE_indexEntryComparator(e, t) > 0;
-	}
-	getMinOffsetFromCollectionGroup(e, t) {
-		return this.getFieldIndexes(e, t).next(__PRIVATE_getMinOffsetFromFieldIndexes);
-	}
-	getMinOffset(e, t) {
-		return PersistencePromise.mapArray(this.g_(t), (t) => this.y_(e, t).next((e) => e || ke(44426))).next(__PRIVATE_getMinOffsetFromFieldIndexes);
-	}
-};
-/**
-* Helper to get a typed SimpleDbStore for the collectionParents
-* document store.
-*/ function __PRIVATE_collectionParentsStore(e) {
-	return __PRIVATE_getStore(e, Vi);
-}
-/**
-* Helper to get a typed SimpleDbStore for the index entry object store.
-*/ function __PRIVATE_indexEntriesStore(e) {
-	return __PRIVATE_getStore(e, Mi);
-}
-/**
-* Helper to get a typed SimpleDbStore for the index configuration object store.
-*/ function __PRIVATE_indexConfigurationStore(e) {
-	return __PRIVATE_getStore(e, bi);
-}
-/**
-* Helper to get a typed SimpleDbStore for the index state object store.
-*/ function __PRIVATE_indexStateStore(e) {
-	return __PRIVATE_getStore(e, Di);
-}
-function __PRIVATE_getMinOffsetFromFieldIndexes(e) {
-	__PRIVATE_hardAssert(0 !== e.length, 28825);
-	let t = e[0].indexState.offset, n = t.largestBatchId;
-	for (let r = 1; r < e.length; r++) {
-		const i = e[r].indexState.offset;
-		__PRIVATE_indexOffsetComparator(i, t) < 0 && (t = i), n < i.largestBatchId && (n = i.largestBatchId);
-	}
-	return new IndexOffset(t.readTime, t.documentKey, n);
-}
 /**
 * @license
 * Copyright 2017 Google LLC
@@ -54275,152 +51414,7 @@ var __PRIVATE_TargetIdGenerator = class __PRIVATE_TargetIdGenerator {
 * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 * See the License for the specific language governing permissions and
 * limitations under the License.
-*/ var __PRIVATE_IndexedDbTargetCache = class {
-	constructor(e, t) {
-		this.referenceDelegate = e, this.serializer = t;
-	}
-	allocateTargetId(e) {
-		return this.z_(e).next((t) => {
-			return t.highestTargetId = new __PRIVATE_TargetIdGenerator(t.highestTargetId).next(), this.H_(e, t).next(() => t.highestTargetId);
-		});
-	}
-	getLastRemoteSnapshotVersion(e) {
-		return this.z_(e).next((e) => SnapshotVersion.fromTimestamp(new Timestamp(e.lastRemoteSnapshotVersion.seconds, e.lastRemoteSnapshotVersion.nanoseconds)));
-	}
-	getHighestSequenceNumber(e) {
-		return this.z_(e).next((e) => e.highestListenSequenceNumber);
-	}
-	setTargetsMetadata(e, t, n) {
-		return this.z_(e).next((r) => (r.highestListenSequenceNumber = t, n && (r.lastRemoteSnapshotVersion = n.toTimestamp()), t > r.highestListenSequenceNumber && (r.highestListenSequenceNumber = t), this.H_(e, r)));
-	}
-	addTargetData(e, t) {
-		return this.J_(e, t).next(() => this.z_(e).next((n) => (n.targetCount += 1, this.Y_(t, n), this.H_(e, n))));
-	}
-	updateTargetData(e, t) {
-		return this.J_(e, t);
-	}
-	removeTargetData(e, t) {
-		return this.removeMatchingKeysForTargetId(e, t.targetId).next(() => __PRIVATE_targetsStore(e).delete(t.targetId)).next(() => this.z_(e)).next((t) => (__PRIVATE_hardAssert(t.targetCount > 0, 8065), t.targetCount -= 1, this.H_(e, t)));
-	}
-	/**
-	* Drops any targets with sequence number less than or equal to the upper bound, excepting those
-	* present in `activeTargetIds`. Document associations for the removed targets are also removed.
-	* Returns the number of targets removed.
-	*/ removeTargets(e, t, n) {
-		let r = 0;
-		const i = [];
-		return __PRIVATE_targetsStore(e).oi((s, _) => {
-			const o = __PRIVATE_fromDbTarget(this.serializer, _);
-			o.sequenceNumber <= t && null === n.get(o.targetId) && (r++, i.push(this.removeTargetData(e, o)));
-		}).next(() => PersistencePromise.waitFor(i)).next(() => r);
-	}
-	/**
-	* Call provided function with each `TargetData` that we have cached.
-	*/ forEachTarget(e, t) {
-		return __PRIVATE_targetsStore(e).oi((e, n) => {
-			t(__PRIVATE_fromDbTarget(this.serializer, n));
-		});
-	}
-	z_(e) {
-		return __PRIVATE_globalTargetStore(e).get(Ri).next((e) => (__PRIVATE_hardAssert(null !== e, 2888), e));
-	}
-	H_(e, t) {
-		return __PRIVATE_globalTargetStore(e).put(Ri, t);
-	}
-	J_(e, t) {
-		return __PRIVATE_targetsStore(e).put(__PRIVATE_toDbTarget(this.serializer, t));
-	}
-	/**
-	* In-place updates the provided metadata to account for values in the given
-	* TargetData. Saving is done separately. Returns true if there were any
-	* changes to the metadata.
-	*/ Y_(e, t) {
-		let n = false;
-		return e.targetId > t.highestTargetId && (t.highestTargetId = e.targetId, n = true), e.sequenceNumber > t.highestListenSequenceNumber && (t.highestListenSequenceNumber = e.sequenceNumber, n = true), n;
-	}
-	getTargetCount(e) {
-		return this.z_(e).next((e) => e.targetCount);
-	}
-	getTargetData(e, t) {
-		const n = __PRIVATE_canonifyTargetOrPipeline(t), r = IDBKeyRange.bound([n, Number.NEGATIVE_INFINITY], [n, Number.POSITIVE_INFINITY]);
-		let i = null;
-		return __PRIVATE_targetsStore(e).oi({
-			range: r,
-			index: li
-		}, (e, n, r) => {
-			const s = __PRIVATE_fromDbTarget(this.serializer, n);
-			__PRIVATE_targetOrPipelineEqual(t, s.target) && (i = s, r.done());
-		}).next(() => i);
-	}
-	addMatchingKeys(e, t, n) {
-		const r = [], i = __PRIVATE_documentTargetStore(e);
-		return t.forEach((t) => {
-			const s = __PRIVATE_encodeResourcePath(t.path);
-			r.push(i.put({
-				targetId: n,
-				path: s
-			})), r.push(this.referenceDelegate.addReference(e, n, t));
-		}), PersistencePromise.waitFor(r);
-	}
-	removeMatchingKeys(e, t, n) {
-		const r = __PRIVATE_documentTargetStore(e);
-		return PersistencePromise.forEach(t, (t) => {
-			const i = __PRIVATE_encodeResourcePath(t.path);
-			return PersistencePromise.waitFor([r.delete([n, i]), this.referenceDelegate.removeReference(e, n, t)]);
-		});
-	}
-	removeMatchingKeysForTargetId(e, t) {
-		const n = __PRIVATE_documentTargetStore(e), r = IDBKeyRange.bound([t], [t + 1], false, true);
-		return n.delete(r);
-	}
-	getMatchingKeysForTargetId(e, t) {
-		const n = IDBKeyRange.bound([t], [t + 1], false, true), r = __PRIVATE_documentTargetStore(e);
-		let i = __PRIVATE_documentKeySet();
-		return r.oi({
-			range: n,
-			_i: true
-		}, (e, t, n) => {
-			const s = new Ee(__PRIVATE_decodeResourcePath(e[1]));
-			i = i.add(s);
-		}).next(() => i);
-	}
-	containsKey(e, t) {
-		const n = __PRIVATE_encodeResourcePath(t.path), r = IDBKeyRange.bound([n], [__PRIVATE_immediateSuccessor(n)], false, true);
-		let i = 0;
-		return __PRIVATE_documentTargetStore(e).oi({
-			index: Pi,
-			_i: true,
-			range: r
-		}, ([e, t], n, r) => {
-			0 !== e && (i++, r.done());
-		}).next(() => i > 0);
-	}
-	/**
-	* Looks up a TargetData entry by target ID.
-	*
-	* @param targetId - The target ID of the TargetData entry to look up.
-	* @returns The cached TargetData entry, or null if the cache has no entry for
-	* the target.
-	*/
-	Nt(e, t) {
-		return __PRIVATE_targetsStore(e).get(t).next((e) => e ? __PRIVATE_fromDbTarget(this.serializer, e) : null);
-	}
-};
-/**
-* Helper to get a typed SimpleDbStore for the queries object store.
-*/ function __PRIVATE_targetsStore(e) {
-	return __PRIVATE_getStore(e, ci);
-}
-/**
-* Helper to get a typed SimpleDbStore for the target globals object store.
-*/ function __PRIVATE_globalTargetStore(e) {
-	return __PRIVATE_getStore(e, Ai);
-}
-/**
-* Helper to get a typed SimpleDbStore for the document target object store.
-*/ function __PRIVATE_documentTargetStore(e) {
-	return __PRIVATE_getStore(e, hi);
-}
+*/
 /**
 * @license
 * Copyright 2020 Google LLC
@@ -54437,97 +51431,6 @@ var __PRIVATE_TargetIdGenerator = class __PRIVATE_TargetIdGenerator {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-/** Provides LRU functionality for IndexedDB persistence. */ var __PRIVATE_IndexedDbLruDelegateImpl = class {
-	constructor(e, t) {
-		this.db = e, this.garbageCollector = __PRIVATE_newLruGarbageCollector(this, t);
-	}
-	Ii(e) {
-		const t = this.Z_(e);
-		return this.db.getTargetCache().getTargetCount(e).next((e) => t.next((t) => e + t));
-	}
-	Z_(e) {
-		let t = 0;
-		return this.Ri(e, (e) => {
-			t++;
-		}).next(() => t);
-	}
-	forEachTarget(e, t) {
-		return this.db.getTargetCache().forEachTarget(e, t);
-	}
-	Ri(e, t) {
-		return this.X_(e, (e, n) => t(n));
-	}
-	addReference(e, t, n) {
-		return __PRIVATE_writeSentinelKey(e, n);
-	}
-	removeReference(e, t, n) {
-		return __PRIVATE_writeSentinelKey(e, n);
-	}
-	removeTargets(e, t, n) {
-		return this.db.getTargetCache().removeTargets(e, t, n);
-	}
-	markPotentiallyOrphaned(e, t) {
-		return __PRIVATE_writeSentinelKey(e, t);
-	}
-	/**
-	* Returns true if anything would prevent this document from being garbage
-	* collected, given that the document in question is not present in any
-	* targets and has a sequence number less than or equal to the upper bound for
-	* the collection run.
-	*/ eo(e, t) {
-		return function __PRIVATE_mutationQueuesContainKey(e, t) {
-			let n = false;
-			return __PRIVATE_mutationQueuesStore(e).ai((r) => __PRIVATE_mutationQueueContainsKey(e, r, t).next((e) => (e && (n = true), PersistencePromise.resolve(!e)))).next(() => n);
-		}(e, t);
-	}
-	removeOrphanedDocuments(e, t) {
-		const n = this.db.getRemoteDocumentCache().newChangeBuffer(), r = [];
-		let i = 0;
-		return this.X_(e, (s, _) => {
-			if (_ <= t) {
-				const t = this.eo(e, s).next((t) => {
-					if (!t) return i++, n.getEntry(e, s).next(() => (n.removeEntry(s, SnapshotVersion.min()), __PRIVATE_documentTargetStore(e).delete(function __PRIVATE_sentinelKey$1(e) {
-						return [0, __PRIVATE_encodeResourcePath(e.path)];
-					}(s))));
-				});
-				r.push(t);
-			}
-		}).next(() => PersistencePromise.waitFor(r)).next(() => n.apply(e)).next(() => i);
-	}
-	removeTarget(e, t) {
-		const n = t.withSequenceNumber(e.currentSequenceNumber);
-		return this.db.getTargetCache().updateTargetData(e, n);
-	}
-	updateLimboDocument(e, t) {
-		return __PRIVATE_writeSentinelKey(e, t);
-	}
-	/**
-	* Call provided function for each document in the cache that is 'orphaned'. Orphaned
-	* means not a part of any target, so the only entry in the target-document index for
-	* that document will be the sentinel row (targetId 0), which will also have the sequence
-	* number for the last time the document was accessed.
-	*/ X_(e, t) {
-		const n = __PRIVATE_documentTargetStore(e);
-		let r, i = __PRIVATE_ListenSequence.Lr;
-		return n.oi({ index: Pi }, ([e, n], { path: s, sequenceNumber: _ }) => {
-			0 === e ? (i !== __PRIVATE_ListenSequence.Lr && t(new Ee(__PRIVATE_decodeResourcePath(r)), i), i = _, r = s) : i = __PRIVATE_ListenSequence.Lr;
-		}).next(() => {
-			i !== __PRIVATE_ListenSequence.Lr && t(new Ee(__PRIVATE_decodeResourcePath(r)), i);
-		});
-	}
-	getCacheSize(e) {
-		return this.db.getRemoteDocumentCache().getSize(e);
-	}
-};
-function __PRIVATE_writeSentinelKey(e, t) {
-	return __PRIVATE_documentTargetStore(e).put(function __PRIVATE_sentinelRow(e, t) {
-		return {
-			targetId: 0,
-			path: __PRIVATE_encodeResourcePath(e.path),
-			sequenceNumber: t
-		};
-	}(t, e.currentSequenceNumber));
-}
 // Copyright 2024 Google LLC* @license
 function __PRIVATE_runPipeline(e, t) {
 	let n = t;
@@ -54539,9 +51442,6 @@ function __PRIVATE_runPipeline(e, t) {
 }
 function __PRIVATE_pipelineMatches(e, t) {
 	return __PRIVATE_runPipeline(e, [t]).length > 0;
-}
-function __PRIVATE_queryOrPipelineMatches(e, t) {
-	return __PRIVATE_isPipeline(e) ? __PRIVATE_pipelineMatches(e, t) : __PRIVATE_queryMatches(e, t);
 }
 function evaluate(e, t, n) {
 	if (t instanceof aa) return function __PRIVATE_evaluateCollection(e, t, n) {
@@ -54595,12 +51495,6 @@ function __PRIVATE_newPipelineComparator(e) {
 		}
 		return 0;
 	};
-}
-function __PRIVATE_getLastEffectiveLimit(e) {
-	for (let t = e.stages.length - 1; t >= 0; t--) {
-		const n = e.stages[t];
-		if (n instanceof x) return { limit: n.limit };
-	}
 }
 /**
 * @license
@@ -54702,281 +51596,6 @@ function __PRIVATE_getLastEffectiveLimit(e) {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-/**
-* The RemoteDocumentCache for IndexedDb. To construct, invoke
-* `newIndexedDbRemoteDocumentCache()`.
-*/ var __PRIVATE_IndexedDbRemoteDocumentCacheImpl = class {
-	constructor(e) {
-		this.serializer = e;
-	}
-	setIndexManager(e) {
-		this.indexManager = e;
-	}
-	/**
-	* Adds the supplied entries to the cache.
-	*
-	* All calls of `addEntry` are required to go through the RemoteDocumentChangeBuffer
-	* returned by `newChangeBuffer()` to ensure proper accounting of metadata.
-	*/ addEntry(e, t, n) {
-		return __PRIVATE_remoteDocumentsStore(e).put(n);
-	}
-	/**
-	* Removes a document from the cache.
-	*
-	* All calls of `removeEntry`  are required to go through the RemoteDocumentChangeBuffer
-	* returned by `newChangeBuffer()` to ensure proper accounting of metadata.
-	*/ removeEntry(e, t, n) {
-		return __PRIVATE_remoteDocumentsStore(e).delete(
-			/**
-			* Returns a key that can be used for document lookups via the primary key of
-			* the DbRemoteDocument object store.
-			*/
-			function __PRIVATE_dbReadTimeKey(e, t) {
-				const n = e.path.toArray();
-				return [
-					n.slice(0, n.length - 2),
-					n[n.length - 2],
-					__PRIVATE_toDbTimestampKey(t),
-					n[n.length - 1]
-				];
-			}(t, n)
-		);
-	}
-	/**
-	* Updates the current cache size.
-	*
-	* Callers to `addEntry()` and `removeEntry()` *must* call this afterwards to update the
-	* cache's metadata.
-	*/ updateMetadata(e, t) {
-		return this.getMetadata(e).next((n) => (n.byteSize += t, this.ro(e, n)));
-	}
-	getEntry(e, t) {
-		let n = MutableDocument.newInvalidDocument(t);
-		return __PRIVATE_remoteDocumentsStore(e).oi({
-			index: ii,
-			range: IDBKeyRange.only(__PRIVATE_dbKey(t))
-		}, (e, r) => {
-			n = this.io(t, r);
-		}).next(() => n);
-	}
-	/**
-	* Looks up an entry in the cache.
-	*
-	* @param documentKey - The key of the entry to look up.
-	* @returns The cached document entry and its size.
-	*/ so(e, t) {
-		let n = {
-			size: 0,
-			document: MutableDocument.newInvalidDocument(t)
-		};
-		return __PRIVATE_remoteDocumentsStore(e).oi({
-			index: ii,
-			range: IDBKeyRange.only(__PRIVATE_dbKey(t))
-		}, (e, r) => {
-			n = {
-				document: this.io(t, r),
-				size: __PRIVATE_dbDocumentSize(r)
-			};
-		}).next(() => n);
-	}
-	getEntries(e, t) {
-		let n = __PRIVATE_mutableDocumentMap();
-		return this._o(e, t, (e, t) => {
-			const r = this.io(e, t);
-			n = n.insert(e, r);
-		}).next(() => n);
-	}
-	getAllEntries(e) {
-		let t = __PRIVATE_mutableDocumentMap();
-		return __PRIVATE_remoteDocumentsStore(e).oi((e, n) => {
-			const r = this.io(Ee.fromSegments(n.prefixPath.concat(n.collectionGroup, n.documentId)), n);
-			t = t.insert(r.key, r);
-		}).next(() => t);
-	}
-	/**
-	* Looks up several entries in the cache.
-	*
-	* @param documentKeys - The set of keys entries to look up.
-	* @returns A map of documents indexed by key and a map of sizes indexed by
-	*     key (zero if the document does not exist).
-	*/ oo(e, t) {
-		let n = __PRIVATE_mutableDocumentMap(), r = new SortedMap(Ee.comparator);
-		return this._o(e, t, (e, t) => {
-			const i = this.io(e, t);
-			n = n.insert(e, i), r = r.insert(e, __PRIVATE_dbDocumentSize(t));
-		}).next(() => ({
-			documents: n,
-			ao: r
-		}));
-	}
-	_o(e, t, n) {
-		if (t.isEmpty()) return PersistencePromise.resolve();
-		let r = new SortedSet(__PRIVATE_dbKeyComparator);
-		t.forEach((e) => r = r.add(e));
-		const i = IDBKeyRange.bound(__PRIVATE_dbKey(r.first()), __PRIVATE_dbKey(r.last())), s = r.getIterator();
-		let _ = s.getNext();
-		return __PRIVATE_remoteDocumentsStore(e).oi({
-			index: ii,
-			range: i
-		}, (e, t, r) => {
-			const i = Ee.fromSegments([
-				...t.prefixPath,
-				t.collectionGroup,
-				t.documentId
-			]);
-			for (; _ && __PRIVATE_dbKeyComparator(_, i) < 0;) n(_, null), _ = s.getNext();
-			_ && _.isEqual(i) && (n(_, t), _ = s.hasNext() ? s.getNext() : null), _ ? r.ti(__PRIVATE_dbKey(_)) : r.done();
-		}).next(() => {
-			for (; _;) n(_, null), _ = s.hasNext() ? s.getNext() : null;
-		});
-	}
-	getDocumentsMatchingQuery(e, t, n, r, i) {
-		const s = __PRIVATE_isPipeline(t) ? be.fromString(getPipelineCollection(t)) : t.path, _ = [
-			s.popLast().toArray(),
-			s.lastSegment(),
-			__PRIVATE_toDbTimestampKey(n.readTime),
-			n.documentKey.path.isEmpty() ? "" : n.documentKey.path.lastSegment()
-		], o = [
-			s.popLast().toArray(),
-			s.lastSegment(),
-			[Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER],
-			""
-		];
-		return __PRIVATE_remoteDocumentsStore(e).ni(IDBKeyRange.bound(_, o, true)).next((e) => {
-			i?.incrementDocumentReadCount(e.length);
-			let n = __PRIVATE_mutableDocumentMap();
-			for (const i of e) {
-				const e = this.io(Ee.fromSegments(i.prefixPath.concat(i.collectionGroup, i.documentId)), i);
-				e.isFoundDocument() && (__PRIVATE_queryOrPipelineMatches(t, e) || r.has(e.key)) && (n = n.insert(e.key, e));
-			}
-			return n;
-		});
-	}
-	getAllFromCollectionGroup(e, t, n, r) {
-		let i = __PRIVATE_mutableDocumentMap();
-		const s = __PRIVATE_dbCollectionGroupKey(t, n), _ = __PRIVATE_dbCollectionGroupKey(t, IndexOffset.max());
-		return __PRIVATE_remoteDocumentsStore(e).oi({
-			index: _i,
-			range: IDBKeyRange.bound(s, _, true)
-		}, (e, t, n) => {
-			const s = this.io(Ee.fromSegments(t.prefixPath.concat(t.collectionGroup, t.documentId)), t);
-			i = i.insert(s.key, s), i.size === r && n.done();
-		}).next(() => i);
-	}
-	newChangeBuffer(e) {
-		return new __PRIVATE_IndexedDbRemoteDocumentChangeBuffer(this, !!e && e.trackRemovals);
-	}
-	getSize(e) {
-		return this.getMetadata(e).next((e) => e.byteSize);
-	}
-	getMetadata(e) {
-		return __PRIVATE_documentGlobalStore(e).get(ui).next((e) => (__PRIVATE_hardAssert(!!e, 20021), e));
-	}
-	ro(e, t) {
-		return __PRIVATE_documentGlobalStore(e).put(ui, t);
-	}
-	/**
-	* Decodes `dbRemoteDoc` and returns the document (or an invalid document if
-	* the document corresponds to the format used for sentinel deletes).
-	*/ io(e, t) {
-		if (t) {
-			const e = __PRIVATE_fromDbRemoteDocument(this.serializer, t);
-			if (!(e.isNoDocument() && e.version.isEqual(SnapshotVersion.min()))) return e;
-		}
-		return MutableDocument.newInvalidDocument(e);
-	}
-};
-/** Creates a new IndexedDbRemoteDocumentCache. */ function __PRIVATE_newIndexedDbRemoteDocumentCache(e) {
-	return new __PRIVATE_IndexedDbRemoteDocumentCacheImpl(e);
-}
-/**
-* Handles the details of adding and updating documents in the IndexedDbRemoteDocumentCache.
-*
-* Unlike the MemoryRemoteDocumentChangeBuffer, the IndexedDb implementation computes the size
-* delta for all submitted changes. This avoids having to re-read all documents from IndexedDb
-* when we apply the changes.
-*/ var __PRIVATE_IndexedDbRemoteDocumentChangeBuffer = class extends RemoteDocumentChangeBuffer {
-	/**
-	* @param documentCache - The IndexedDbRemoteDocumentCache to apply the changes to.
-	* @param trackRemovals - Whether to create sentinel deletes that can be tracked by
-	* `getNewDocumentChanges()`.
-	*/
-	constructor(e, t) {
-		super(), this.uo = e, this.trackRemovals = t, this.co = new ObjectMap((e) => e.toString(), (e, t) => e.isEqual(t));
-	}
-	applyChanges(e) {
-		const t = [];
-		let n = 0, r = new SortedSet((e, t) => __PRIVATE_primitiveComparator(e.canonicalString(), t.canonicalString()));
-		return this.changes.forEach((i, s) => {
-			const _ = this.co.get(i);
-			if (t.push(this.uo.removeEntry(e, i, _.readTime)), s.isValidDocument()) {
-				const o = __PRIVATE_toDbRemoteDocument(this.uo.serializer, s);
-				r = r.add(i.path.popLast());
-				const a = __PRIVATE_dbDocumentSize(o);
-				n += a - _.size, t.push(this.uo.addEntry(e, i, o));
-			} else if (n -= _.size, this.trackRemovals) {
-				const n = __PRIVATE_toDbRemoteDocument(this.uo.serializer, s.convertToNoDocument(SnapshotVersion.min()));
-				t.push(this.uo.addEntry(e, i, n));
-			}
-		}), r.forEach((n) => {
-			t.push(this.uo.indexManager.addToCollectionParentIndex(e, n));
-		}), t.push(this.uo.updateMetadata(e, n)), PersistencePromise.waitFor(t);
-	}
-	getFromCache(e, t) {
-		return this.uo.so(e, t).next((e) => (this.co.set(t, {
-			size: e.size,
-			readTime: e.document.readTime
-		}), e.document));
-	}
-	getAllFromCache(e, t) {
-		return this.uo.oo(e, t).next(({ documents: e, ao: t }) => (t.forEach((t, n) => {
-			this.co.set(t, {
-				size: n,
-				readTime: e.get(t).readTime
-			});
-		}), e));
-	}
-};
-function __PRIVATE_documentGlobalStore(e) {
-	return __PRIVATE_getStore(e, ai);
-}
-/**
-* Helper to get a typed SimpleDbStore for the remoteDocuments object store.
-*/ function __PRIVATE_remoteDocumentsStore(e) {
-	return __PRIVATE_getStore(e, ni);
-}
-/**
-* Returns a key that can be used for document lookups on the
-* `DbRemoteDocumentDocumentKeyIndex` index.
-*/ function __PRIVATE_dbKey(e) {
-	const t = e.path.toArray();
-	return [
-		t.slice(0, t.length - 2),
-		t[t.length - 2],
-		t[t.length - 1]
-	];
-}
-function __PRIVATE_dbCollectionGroupKey(e, t) {
-	const n = t.documentKey.path.toArray();
-	return [
-		e,
-		__PRIVATE_toDbTimestampKey(t.readTime),
-		n.slice(0, n.length - 2),
-		n.length > 0 ? n[n.length - 1] : ""
-	];
-}
-/**
-* Comparator that compares document keys according to the primary key sorting
-* used by the `DbRemoteDocumentDocument` store (by prefix path, collection id
-* and then document ID).
-*
-* Visible for testing.
-*/ function __PRIVATE_dbKeyComparator(e, t) {
-	const n = e.path.toArray(), r = t.path.toArray();
-	let i = 0;
-	for (let e = 0; e < n.length - 2 && e < r.length - 2; ++e) if (i = __PRIVATE_primitiveComparator(n[e], r[e]), i) return i;
-	return i = __PRIVATE_primitiveComparator(n.length, r.length), i || (i = __PRIVATE_primitiveComparator(n[n.length - 2], r[r.length - 2]), i || __PRIVATE_primitiveComparator(n[n.length - 1], r[r.length - 1]));
-}
 /**
 * @license
 * Copyright 2017 Google LLC
@@ -56099,559 +52718,22 @@ var __PRIVATE_MemoryLruDelegate = class __PRIVATE_MemoryLruDelegate {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-/** Performs database creation and schema upgrades. */ var __PRIVATE_SchemaConverter = class {
-	constructor(e) {
-		this.serializer = e;
-	}
-	/**
-	* Performs database creation and schema upgrades.
-	*
-	* Note that in production, this method is only ever used to upgrade the schema
-	* to SCHEMA_VERSION. Different values of toVersion are only used for testing
-	* and local feature development.
-	*/ zr(e, t, n, r) {
-		const i = new __PRIVATE_SimpleDbTransaction("createOrUpgrade", t);
-		n < 1 && r >= 1 && (function __PRIVATE_createPrimaryClientStore(e) {
-			e.createObjectStore(Gr);
-		}(e), function __PRIVATE_createMutationQueue(e) {
-			e.createObjectStore(zr, { keyPath: Hr });
-			e.createObjectStore(Jr, {
-				keyPath: Yr,
-				autoIncrement: true
-			}).createIndex(Zr, Xr, { unique: true }), e.createObjectStore(ti);
-		}(e), __PRIVATE_createQueryCache(e), function __PRIVATE_createLegacyRemoteDocumentCache(e) {
-			e.createObjectStore(Wr);
-		}(e));
-		let s = PersistencePromise.resolve();
-		return n < 3 && r >= 3 && (0 !== n && (function __PRIVATE_dropQueryCache(e) {
-			e.deleteObjectStore(hi), e.deleteObjectStore(ci), e.deleteObjectStore(Ai);
-		}(e), __PRIVATE_createQueryCache(e)), s = s.next(() => function __PRIVATE_writeEmptyTargetGlobalEntry(e) {
-			const t = e.store(Ai), n = {
-				highestTargetId: 0,
-				highestListenSequenceNumber: 0,
-				lastRemoteSnapshotVersion: SnapshotVersion.min().toTimestamp(),
-				targetCount: 0
-			};
-			return t.put(Ri, n);
-		}(i))), n < 4 && r >= 4 && (0 !== n && (s = s.next(() => function __PRIVATE_upgradeMutationBatchSchemaAndMigrateData(e, t) {
-			return t.store(Jr).ni().next((n) => {
-				e.deleteObjectStore(Jr);
-				e.createObjectStore(Jr, {
-					keyPath: Yr,
-					autoIncrement: true
-				}).createIndex(Zr, Xr, { unique: true });
-				const r = t.store(Jr), i = n.map((e) => r.put(e));
-				return PersistencePromise.waitFor(i);
-			});
-		}(e, i))), s = s.next(() => {
-			(function __PRIVATE_createClientMetadataStore(e) {
-				e.createObjectStore(fi, { keyPath: mi });
-			})(e);
-		})), n < 5 && r >= 5 && (s = s.next(() => this.ea(i))), n < 6 && r >= 6 && (s = s.next(() => (function __PRIVATE_createDocumentGlobalStore(e) {
-			e.createObjectStore(ai);
-		}(e), this.ta(i)))), n < 7 && r >= 7 && (s = s.next(() => this.na(i))), n < 8 && r >= 8 && (s = s.next(() => this.ra(e, i))), n < 9 && r >= 9 && (s = s.next(() => {
-			(function __PRIVATE_dropRemoteDocumentChangesStore(e) {
-				e.objectStoreNames.contains("remoteDocumentChanges") && e.deleteObjectStore("remoteDocumentChanges");
-			})(e);
-		})), n < 10 && r >= 10 && (s = s.next(() => this.ia(i))), n < 11 && r >= 11 && (s = s.next(() => {
-			(function __PRIVATE_createBundlesStore(e) {
-				e.createObjectStore(pi, { keyPath: gi });
-			})(e), function __PRIVATE_createNamedQueriesStore(e) {
-				e.createObjectStore(yi, { keyPath: wi });
-			}(e);
-		})), n < 12 && r >= 12 && (s = s.next(() => {
-			(function __PRIVATE_createDocumentOverlayStore(e) {
-				const t = e.createObjectStore($i, { keyPath: Ui });
-				t.createIndex(ki, Qi, { unique: false }), t.createIndex(qi, Ki, { unique: false });
-			})(e);
-		})), n < 13 && r >= 13 && (s = s.next(() => function __PRIVATE_createRemoteDocumentCache(e) {
-			const t = e.createObjectStore(ni, { keyPath: ri });
-			t.createIndex(ii, si), t.createIndex(_i, oi);
-		}(e)).next(() => this.sa(e, i)).next(() => e.deleteObjectStore(Wr))), n < 14 && r >= 14 && (s = s.next(() => this._a(e, i))), n < 15 && r >= 15 && (s = s.next(() => function __PRIVATE_createFieldIndex(e) {
-			e.createObjectStore(bi, {
-				keyPath: Si,
-				autoIncrement: true
-			}).createIndex(xi, vi, { unique: false });
-			e.createObjectStore(Di, { keyPath: Ci }).createIndex(Fi, Oi, { unique: false });
-			e.createObjectStore(Mi, { keyPath: Ni }).createIndex(Bi, Li, { unique: false });
-		}(e))), n < 16 && r >= 16 && (s = s.next(() => {
-			t.objectStore(Di).clear();
-		}).next(() => {
-			t.objectStore(Mi).clear();
-		})), n < 17 && r >= 17 && (s = s.next(() => {
-			(function __PRIVATE_createGlobalsStore(e) {
-				e.createObjectStore(Wi, { keyPath: Gi });
-			})(e);
-		})), n < 18 && r >= 18 && isSafariOrWebkit() && (s = s.next(() => {
-			t.objectStore(Di).clear();
-		}).next(() => {
-			t.objectStore(Mi).clear();
-		})), s;
-	}
-	ta(e) {
-		let t = 0;
-		return e.store(Wr).oi((e, n) => {
-			t += __PRIVATE_dbDocumentSize(n);
-		}).next(() => {
-			const n = { byteSize: t };
-			return e.store(ai).put(ui, n);
-		});
-	}
-	ea(e) {
-		const t = e.store(zr), n = e.store(Jr);
-		return t.ni().next((t) => PersistencePromise.forEach(t, (t) => {
-			const r = IDBKeyRange.bound([t.userId, fn], [t.userId, t.lastAcknowledgedBatchId]);
-			return n.ni(Zr, r).next((n) => PersistencePromise.forEach(n, (n) => {
-				__PRIVATE_hardAssert(n.userId === t.userId, 18650, "Cannot process batch from unexpected user", { batchId: n.batchId });
-				const r = __PRIVATE_fromDbMutationBatch(this.serializer, n);
-				return removeMutationBatch(e, t.userId, r).next(() => {});
-			}));
-		}));
-	}
-	/**
-	* Ensures that every document in the remote document cache has a corresponding sentinel row
-	* with a sequence number. Missing rows are given the most recently used sequence number.
-	*/ na(e) {
-		const t = e.store(hi), n = e.store(Wr);
-		return e.store(Ai).get(Ri).next((e) => {
-			const r = [];
-			return n.oi((n, i) => {
-				const s = new be(n), _ = function __PRIVATE_sentinelKey(e) {
-					return [0, __PRIVATE_encodeResourcePath(e)];
-				}(s);
-				r.push(t.get(_).next((n) => n ? PersistencePromise.resolve() : ((n) => t.put({
-					targetId: 0,
-					path: __PRIVATE_encodeResourcePath(n),
-					sequenceNumber: e.highestListenSequenceNumber
-				}))(s)));
-			}).next(() => PersistencePromise.waitFor(r));
-		});
-	}
-	ra(e, t) {
-		e.createObjectStore(Vi, { keyPath: di });
-		const n = t.store(Vi), r = new __PRIVATE_MemoryCollectionParentIndex(), addEntry = (e) => {
-			if (r.add(e)) {
-				const t = e.lastSegment(), r = e.popLast();
-				return n.put({
-					collectionId: t,
-					parent: __PRIVATE_encodeResourcePath(r)
-				});
-			}
-		};
-		return t.store(Wr).oi({ _i: true }, (e, t) => {
-			const n = new be(e);
-			return addEntry(n.popLast());
-		}).next(() => t.store(ti).oi({ _i: true }, ([e, t, n], r) => {
-			const i = __PRIVATE_decodeResourcePath(t);
-			return addEntry(i.popLast());
-		}));
-	}
-	ia(e) {
-		const t = e.store(ci);
-		return t.oi((e, n) => {
-			const r = __PRIVATE_fromDbTarget(this.serializer, n), i = __PRIVATE_toDbTarget(this.serializer, r);
-			return t.put(i);
-		});
-	}
-	sa(e, t) {
-		const n = t.store(Wr), r = [];
-		return n.oi((e, n) => {
-			const i = t.store(ni), s = function __PRIVATE_extractKey(e) {
-				return e.document ? new Ee(be.fromString(e.document.name).popFirst(5)) : e.noDocument ? Ee.fromSegments(e.noDocument.path) : e.unknownDocument ? Ee.fromSegments(e.unknownDocument.path) : ke(36783);
-			}(n).path.toArray(), _ = {
-				prefixPath: s.slice(0, s.length - 2),
-				collectionGroup: s[s.length - 2],
-				documentId: s[s.length - 1],
-				readTime: n.readTime || [0, 0],
-				unknownDocument: n.unknownDocument,
-				noDocument: n.noDocument,
-				document: n.document,
-				hasCommittedMutations: !!n.hasCommittedMutations
-			};
-			/**
-			* @license
-			* Copyright 2017 Google LLC
-			*
-			* Licensed under the Apache License, Version 2.0 (the "License");
-			* you may not use this file except in compliance with the License.
-			* You may obtain a copy of the License at
-			*
-			*   http://www.apache.org/licenses/LICENSE-2.0
-			*
-			* Unless required by applicable law or agreed to in writing, software
-			* distributed under the License is distributed on an "AS IS" BASIS,
-			* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-			* See the License for the specific language governing permissions and
-			* limitations under the License.
-			*/
-			r.push(i.put(_));
-		}).next(() => PersistencePromise.waitFor(r));
-	}
-	_a(e, t) {
-		const n = t.store(Jr), r = __PRIVATE_newIndexedDbRemoteDocumentCache(this.serializer), i = new __PRIVATE_MemoryPersistence(__PRIVATE_MemoryEagerDelegate.Jo, this.serializer.es);
-		return n.ni().next((e) => {
-			const n = /* @__PURE__ */ new Map();
-			return e.forEach((e) => {
-				let t = n.get(e.userId) ?? __PRIVATE_documentKeySet();
-				__PRIVATE_fromDbMutationBatch(this.serializer, e).keys().forEach((e) => t = t.add(e)), n.set(e.userId, t);
-			}), PersistencePromise.forEach(n, (e, n) => {
-				const s = new User(n), _ = __PRIVATE_IndexedDbDocumentOverlayCache.ns(this.serializer, s), o = i.getIndexManager(s), a = __PRIVATE_IndexedDbMutationQueue.ns(s, this.serializer, o, i.referenceDelegate);
-				return new LocalDocumentsView(r, a, _, o).recalculateAndSaveOverlaysForDocumentKeys(new __PRIVATE_IndexedDbTransaction(t, __PRIVATE_ListenSequence.Lr), e).next();
-			});
-		});
-	}
-};
-function __PRIVATE_createQueryCache(e) {
-	e.createObjectStore(hi, { keyPath: Ti }).createIndex(Pi, Ii, { unique: true });
-	e.createObjectStore(ci, { keyPath: "targetId" }).createIndex(li, Ei, { unique: true }), e.createObjectStore(Ai);
-}
-var is = "IndexedDbPersistence";
-var ss = 18e5;
-var _s = 5e3;
-var os = "Failed to obtain exclusive access to the persistence layer. To allow shared access, multi-tab synchronization has to be enabled in all tabs. If you are using `experimentalForceOwningTab:true`, make sure that only one tab has persistence enabled at any given time.";
-var as = "main";
 /**
-* Oldest acceptable age in milliseconds for client metadata before the client
-* is considered inactive and its associated data is garbage collected.
+* @license
+* Copyright 2017 Google LLC
+*
+* Licensed under the Apache License, Version 2.0 (the "License");
+* you may not use this file except in compliance with the License.
+* You may obtain a copy of the License at
+*
+*   http://www.apache.org/licenses/LICENSE-2.0
+*
+* Unless required by applicable law or agreed to in writing, software
+* distributed under the License is distributed on an "AS IS" BASIS,
+* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+* See the License for the specific language governing permissions and
+* limitations under the License.
 */
-/**
-* An IndexedDB-backed instance of Persistence. Data is stored persistently
-* across sessions.
-*
-* On Web only, the Firestore SDKs support shared access to its persistence
-* layer. This allows multiple browser tabs to read and write to IndexedDb and
-* to synchronize state even without network connectivity. Shared access is
-* currently optional and not enabled unless all clients invoke
-* `enablePersistence()` with `{synchronizeTabs:true}`.
-*
-* In multi-tab mode, if multiple clients are active at the same time, the SDK
-* will designate one client as the "primary client". An effort is made to pick
-* a visible, network-connected and active client, and this client is
-* responsible for letting other clients know about its presence. The primary
-* client writes a unique client-generated identifier (the client ID) to
-* IndexedDb’s "owner" store every 4 seconds. If the primary client fails to
-* update this entry, another client can acquire the lease and take over as
-* primary.
-*
-* Some persistence operations in the SDK are designated as primary-client only
-* operations. This includes the acknowledgment of mutations and all updates of
-* remote documents. The effects of these operations are written to persistence
-* and then broadcast to other tabs via LocalStorage (see
-* `WebStorageSharedClientState`), which then refresh their state from
-* persistence.
-*
-* Similarly, the primary client listens to notifications sent by secondary
-* clients to discover persistence changes written by secondary clients, such as
-* the addition of new mutations and query targets.
-*
-* If multi-tab is not enabled and another tab already obtained the primary
-* lease, IndexedDbPersistence enters a failed state and all subsequent
-* operations will automatically fail.
-*
-* Additionally, there is an optimization so that when a tab is closed, the
-* primary lease is released immediately (this is especially important to make
-* sure that a refreshed tab is able to immediately re-acquire the primary
-* lease). Unfortunately, IndexedDB cannot be reliably used in window.unload
-* since it is an asynchronous API. So in addition to attempting to give up the
-* lease, the leaseholder writes its client ID to a "zombiedClient" entry in
-* LocalStorage which acts as an indicator that another tab should go ahead and
-* take the primary lease immediately regardless of the current lease timestamp.
-*
-* TODO(b/114226234): Remove `synchronizeTabs` section when multi-tab is no
-* longer optional.
-*/
-var __PRIVATE_IndexedDbPersistence = class __PRIVATE_IndexedDbPersistence {
-	constructor(e, t, n, r, i, s, _, o, a, u, c = 18) {
-		if (this.allowTabSynchronization = e, this.persistenceKey = t, this.clientId = n, this.Kn = i, this.window = s, this.document = _, this.oa = a, this.aa = u, this.ua = c, this.$o = null, this.Uo = false, this.isPrimary = false, this.networkEnabled = true, this.ca = null, this.inForeground = false, this.la = null, this.Ea = null, this.ha = Number.NEGATIVE_INFINITY, this.Ta = (e) => Promise.resolve(), !__PRIVATE_IndexedDbPersistence.En()) throw new J(K.UNIMPLEMENTED, "This platform is either missing IndexedDB or is known to have an incomplete implementation. Offline persistence has been disabled.");
-		this.referenceDelegate = new __PRIVATE_IndexedDbLruDelegateImpl(this, r), this.Pa = t + as, this.serializer = new __PRIVATE_LocalSerializer(o), this.Ia = new __PRIVATE_SimpleDb(this.Pa, this.ua, new __PRIVATE_SchemaConverter(this.serializer)), this.ko = new __PRIVATE_IndexedDbGlobalsCache(), this.Qo = new __PRIVATE_IndexedDbTargetCache(this.referenceDelegate, this.serializer), this.remoteDocumentCache = __PRIVATE_newIndexedDbRemoteDocumentCache(this.serializer), this.Ko = new __PRIVATE_IndexedDbBundleCache(), this.window && this.window.localStorage ? this.Ra = this.window.localStorage : (this.Ra = null, false === u && __PRIVATE_logError(is, "LocalStorage is unavailable. As a result, persistence may not work reliably. In particular enablePersistence() could fail immediately after refreshing the page."));
-	}
-	/**
-	* Attempt to start IndexedDb persistence.
-	*
-	* @returns Whether persistence was enabled.
-	*/ start() {
-		return this.Aa().then(() => {
-			if (!this.isPrimary && !this.allowTabSynchronization) throw new J(K.FAILED_PRECONDITION, os);
-			return this.Va(), this.da(), this.fa(), this.runTransaction("getHighestListenSequenceNumber", "readonly", (e) => this.Qo.getHighestSequenceNumber(e));
-		}).then((e) => {
-			this.$o = new __PRIVATE_ListenSequence(e, this.oa);
-		}).then(() => {
-			this.Uo = true;
-		}).catch((e) => (this.Ia && this.Ia.close(), Promise.reject(e)));
-	}
-	/**
-	* Registers a listener that gets called when the primary state of the
-	* instance changes. Upon registering, this listener is invoked immediately
-	* with the current primary state.
-	*
-	* PORTING NOTE: This is only used for Web multi-tab.
-	*/ ma(e) {
-		return this.Ta = async (t) => {
-			if (this.started) return e(t);
-		}, e(this.isPrimary);
-	}
-	/**
-	* Registers a listener that gets called when the database receives a
-	* version change event indicating that it has deleted.
-	*
-	* PORTING NOTE: This is only used for Web multi-tab.
-	*/ setDatabaseDeletedListener(e) {
-		this.Ia.Jr(async (t) => {
-			null === t.newVersion && await e();
-		});
-	}
-	/**
-	* Adjusts the current network state in the client's metadata, potentially
-	* affecting the primary lease.
-	*
-	* PORTING NOTE: This is only used for Web multi-tab.
-	*/ setNetworkEnabled(e) {
-		this.networkEnabled !== e && (this.networkEnabled = e, this.Kn.enqueueAndForget(async () => {
-			this.started && await this.Aa();
-		}));
-	}
-	/**
-	* Updates the client metadata in IndexedDb and attempts to either obtain or
-	* extend the primary lease for the local client. Asynchronously notifies the
-	* primary state listener if the client either newly obtained or released its
-	* primary lease.
-	*/ Aa() {
-		return this.runTransaction("updateClientMetadataAndTryBecomePrimary", "readwrite", (e) => __PRIVATE_clientMetadataStore(e).put({
-			clientId: this.clientId,
-			updateTimeMs: Date.now(),
-			networkEnabled: this.networkEnabled,
-			inForeground: this.inForeground
-		}).next(() => {
-			if (this.isPrimary) return this.pa(e).next((e) => {
-				e || (this.isPrimary = false, this.Kn.enqueueRetryable(() => this.Ta(false)));
-			});
-		}).next(() => this.ga(e)).next((t) => this.isPrimary && !t ? this.ya(e).next(() => false) : !!t && this.wa(e).next(() => true))).catch((e) => {
-			if (__PRIVATE_isIndexedDbTransactionError(e)) return _t(is, "Failed to extend owner lease: ", e), this.isPrimary;
-			if (!this.allowTabSynchronization) throw e;
-			return _t(is, "Releasing owner lease after error during lease refresh", e), false;
-		}).then((e) => {
-			this.isPrimary !== e && this.Kn.enqueueRetryable(() => this.Ta(e)), this.isPrimary = e;
-		});
-	}
-	pa(e) {
-		return __PRIVATE_primaryClientStore(e).get(jr).next((e) => PersistencePromise.resolve(this.ba(e)));
-	}
-	Sa(e) {
-		return __PRIVATE_clientMetadataStore(e).delete(this.clientId);
-	}
-	/**
-	* If the garbage collection threshold has passed, prunes the
-	* RemoteDocumentChanges and the ClientMetadata store based on the last update
-	* time of all clients.
-	*/ async xa() {
-		if (this.isPrimary && !this.va(this.ha, ss)) {
-			this.ha = Date.now();
-			const e = await this.runTransaction("maybeGarbageCollectMultiClientState", "readwrite-primary", (e) => {
-				const t = __PRIVATE_getStore(e, fi);
-				return t.ni().next((e) => {
-					const n = this.Da(e, ss), r = e.filter((e) => -1 === n.indexOf(e));
-					return PersistencePromise.forEach(r, (e) => t.delete(e.clientId)).next(() => r);
-				});
-			}).catch(() => []);
-			if (this.Ra) for (const t of e) this.Ra.removeItem(this.Ca(t.clientId));
-		}
-	}
-	/**
-	* Schedules a recurring timer to update the client metadata and to either
-	* extend or acquire the primary lease if the client is eligible.
-	*/ fa() {
-		this.Ea = this.Kn.enqueueAfterDelay("client_metadata_refresh", 4e3, () => this.Aa().then(() => this.xa()).then(() => this.fa()));
-	}
-	/** Checks whether `client` is the local client. */ ba(e) {
-		return !!e && e.ownerId === this.clientId;
-	}
-	/**
-	* Evaluate the state of all active clients and determine whether the local
-	* client is or can act as the holder of the primary lease. Returns whether
-	* the client is eligible for the lease, but does not actually acquire it.
-	* May return 'false' even if there is no active leaseholder and another
-	* (foreground) client should become leaseholder instead.
-	*/ ga(e) {
-		if (this.aa) return PersistencePromise.resolve(true);
-		return __PRIVATE_primaryClientStore(e).get(jr).next((t) => {
-			if (null !== t && this.va(t.leaseTimestampMs, _s) && !this.Fa(t.ownerId)) {
-				if (this.ba(t) && this.networkEnabled) return true;
-				if (!this.ba(t)) {
-					if (!t.allowTabSynchronization) throw new J(K.FAILED_PRECONDITION, os);
-					return false;
-				}
-			}
-			return !(!this.networkEnabled || !this.inForeground) || __PRIVATE_clientMetadataStore(e).ni().next((e) => void 0 === this.Da(e, _s).find((e) => {
-				if (this.clientId !== e.clientId) {
-					const t = !this.networkEnabled && e.networkEnabled, n = !this.inForeground && e.inForeground, r = this.networkEnabled === e.networkEnabled;
-					if (t || n && r) return true;
-				}
-				return false;
-			}));
-		}).next((e) => (this.isPrimary !== e && _t(is, `Client ${e ? "is" : "is not"} eligible for a primary lease.`), e));
-	}
-	async shutdown() {
-		this.Uo = false, this.Oa(), this.Ea && (this.Ea.cancel(), this.Ea = null), this.Ma(), this.Na(), await this.Ia.runTransaction("shutdown", "readwrite", [Gr, fi], (e) => {
-			const t = new __PRIVATE_IndexedDbTransaction(e, __PRIVATE_ListenSequence.Lr);
-			return this.ya(t).next(() => this.Sa(t));
-		}), this.Ia.close(), this.Ba();
-	}
-	/**
-	* Returns clients that are not zombied and have an updateTime within the
-	* provided threshold.
-	*/ Da(e, t) {
-		return e.filter((e) => this.va(e.updateTimeMs, t) && !this.Fa(e.clientId));
-	}
-	/**
-	* Returns the IDs of the clients that are currently active. If multi-tab
-	* is not supported, returns an array that only contains the local client's
-	* ID.
-	*
-	* PORTING NOTE: This is only used for Web multi-tab.
-	*/ La() {
-		return this.runTransaction("getActiveClients", "readonly", (e) => __PRIVATE_clientMetadataStore(e).ni().next((e) => this.Da(e, ss).map((e) => e.clientId)));
-	}
-	get started() {
-		return this.Uo;
-	}
-	getGlobalsCache() {
-		return this.ko;
-	}
-	getMutationQueue(e, t) {
-		return __PRIVATE_IndexedDbMutationQueue.ns(e, this.serializer, t, this.referenceDelegate);
-	}
-	getTargetCache() {
-		return this.Qo;
-	}
-	getRemoteDocumentCache() {
-		return this.remoteDocumentCache;
-	}
-	getIndexManager(e) {
-		return new __PRIVATE_IndexedDbIndexManager(e, this.serializer.es.databaseId);
-	}
-	getDocumentOverlayCache(e) {
-		return __PRIVATE_IndexedDbDocumentOverlayCache.ns(this.serializer, e);
-	}
-	getBundleCache() {
-		return this.Ko;
-	}
-	runTransaction(e, t, n) {
-		_t(is, "Starting transaction:", e);
-		const r = "readonly" === t ? "readonly" : "readwrite", i = function __PRIVATE_getObjectStores(e) {
-			return 18 === e ? es : 17 === e ? Xi : 16 === e ? Zi : 15 === e ? Yi : 14 === e ? Ji : 13 === e ? Hi : 12 === e ? zi : 11 === e ? ji : void ke(60245);
-		}(this.ua);
-		let s;
-		return this.Ia.runTransaction(e, r, i, (r) => (s = new __PRIVATE_IndexedDbTransaction(r, this.$o ? this.$o.next() : __PRIVATE_ListenSequence.Lr), "readwrite-primary" === t ? this.pa(s).next((e) => !!e || this.ga(s)).next((t) => {
-			if (!t) throw __PRIVATE_logError(`Failed to obtain primary lease for action '${e}'.`), this.isPrimary = false, this.Kn.enqueueRetryable(() => this.Ta(false)), new J(K.FAILED_PRECONDITION, gr);
-			return n(s);
-		}).next((e) => this.wa(s).next(() => e)) : this.$a(s).next(() => n(s)))).then((e) => (s.raiseOnCommittedEvent(), e));
-	}
-	/**
-	* Verifies that the current tab is the primary leaseholder or alternatively
-	* that the leaseholder has opted into multi-tab synchronization.
-	*/
-	$a(e) {
-		return __PRIVATE_primaryClientStore(e).get(jr).next((e) => {
-			if (null !== e && this.va(e.leaseTimestampMs, _s) && !this.Fa(e.ownerId) && !this.ba(e) && !(this.aa || this.allowTabSynchronization && e.allowTabSynchronization)) throw new J(K.FAILED_PRECONDITION, os);
-		});
-	}
-	/**
-	* Obtains or extends the new primary lease for the local client. This
-	* method does not verify that the client is eligible for this lease.
-	*/ wa(e) {
-		const t = {
-			ownerId: this.clientId,
-			allowTabSynchronization: this.allowTabSynchronization,
-			leaseTimestampMs: Date.now()
-		};
-		return __PRIVATE_primaryClientStore(e).put(jr, t);
-	}
-	static En() {
-		return __PRIVATE_SimpleDb.En();
-	}
-	/** Checks the primary lease and removes it if we are the current primary. */ ya(e) {
-		const t = __PRIVATE_primaryClientStore(e);
-		return t.get(jr).next((e) => this.ba(e) ? (_t(is, "Releasing primary lease."), t.delete(jr)) : PersistencePromise.resolve());
-	}
-	/** Verifies that `updateTimeMs` is within `maxAgeMs`. */ va(e, t) {
-		const n = Date.now();
-		return !(e < n - t) && (!(e > n) || (__PRIVATE_logError(`Detected an update time that is in the future: ${e} > ${n}`), false));
-	}
-	Va() {
-		null !== this.document && "function" == typeof this.document.addEventListener && (this.la = () => {
-			this.Kn.enqueueAndForget(() => (this.inForeground = "visible" === this.document.visibilityState, this.Aa()));
-		}, this.document.addEventListener("visibilitychange", this.la), this.inForeground = "visible" === this.document.visibilityState);
-	}
-	Ma() {
-		this.la && (this.document.removeEventListener("visibilitychange", this.la), this.la = null);
-	}
-	/**
-	* Attaches a window.unload handler that will synchronously write our
-	* clientId to a "zombie client id" location in LocalStorage. This can be used
-	* by tabs trying to acquire the primary lease to determine that the lease
-	* is no longer valid even if the timestamp is recent. This is particularly
-	* important for the refresh case (so the tab correctly re-acquires the
-	* primary lease). LocalStorage is used for this rather than IndexedDb because
-	* it is a synchronous API and so can be used reliably from  an unload
-	* handler.
-	*/ da() {
-		"function" == typeof this.window?.addEventListener && (this.ca = () => {
-			this.Oa();
-			const e = /(?:Version|Mobile)\/1[456]/;
-			isSafari() && (navigator.appVersion.match(e) || navigator.userAgent.match(e)) && this.Kn.enterRestrictedMode(true), this.Kn.enqueueAndForget(() => this.shutdown());
-		}, this.window.addEventListener("pagehide", this.ca));
-	}
-	Na() {
-		this.ca && (this.window.removeEventListener("pagehide", this.ca), this.ca = null);
-	}
-	/**
-	* Returns whether a client is "zombied" based on its LocalStorage entry.
-	* Clients become zombied when their tab closes without running all of the
-	* cleanup logic in `shutdown()`.
-	*/ Fa(e) {
-		try {
-			const t = null !== this.Ra?.getItem(this.Ca(e));
-			return _t(is, `Client '${e}' ${t ? "is" : "is not"} zombied in LocalStorage`), t;
-		} catch (e) {
-			return __PRIVATE_logError(is, "Failed to get zombied client id.", e), false;
-		}
-	}
-	/**
-	* Record client as zombied (a client that had its tab closed). Zombied
-	* clients are ignored during primary tab selection.
-	*/ Oa() {
-		if (this.Ra) try {
-			this.Ra.setItem(this.Ca(this.clientId), String(Date.now()));
-		} catch (e) {
-			__PRIVATE_logError("Failed to set zombie client id.", e);
-		}
-	}
-	/** Removes the zombied client entry if it exists. */ Ba() {
-		if (this.Ra) try {
-			this.Ra.removeItem(this.Ca(this.clientId));
-		} catch (e) {}
-	}
-	Ca(e) {
-		return `firestore_zombie_${this.persistenceKey}_${e}`;
-	}
-};
-/**
-* Helper to get a typed SimpleDbStore for the primary client object store.
-*/ function __PRIVATE_primaryClientStore(e) {
-	return __PRIVATE_getStore(e, Gr);
-}
-/**
-* Helper to get a typed SimpleDbStore for the client metadata object store.
-*/ function __PRIVATE_clientMetadataStore(e) {
-	return __PRIVATE_getStore(e, fi);
-}
-/**
-* Generates a string used as a prefix when storing data in IndexedDB and
-* LocalStorage.
-*/ function __PRIVATE_indexedDbStoragePrefix(e, t) {
-	let n = e.projectId;
-	return e.isDefaultDatabase || (n += "." + e.database), "firestore/" + t + "/" + n + "/";
-}
 /**
 * @license
 * Copyright 2017 Google LLC
@@ -56909,7 +52991,6 @@ var __PRIVATE_QueryEngine = class {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */ var us = "LocalStore";
-var cs = 3e8;
 /**
 * The maximum time to leave a resume token buffered without writing it out.
 * This value is arbitrary: it's long enough to avoid several writes
@@ -57011,65 +53092,6 @@ function __PRIVATE_localStoreGetLastRemoteSnapshotVersion(e) {
 	return t.persistence.runTransaction("Get last remote snapshot version", "readonly", (e) => t.Qo.getLastRemoteSnapshotVersion(e));
 }
 /**
-* Updates the "ground-state" (remote) documents. We assume that the remote
-* event reflects any write batches that have been acknowledged or rejected
-* (i.e. we do not re-apply local mutations to updates from this event).
-*
-* LocalDocuments are re-calculated if there are remaining mutations in the
-* queue.
-*/ function __PRIVATE_localStoreApplyRemoteEventToLocalCache(e, t) {
-	const n = __PRIVATE_debugCast(e), r = t.snapshotVersion;
-	let i = n.nu;
-	return n.persistence.runTransaction("Apply remote event", "readwrite-primary", (e) => {
-		const s = n.su.newChangeBuffer({ trackRemovals: true });
-		i = n.nu;
-		const _ = [];
-		t.targetChanges.forEach((s, o) => {
-			const a = i.get(o);
-			if (!a) return;
-			_.push(n.Qo.removeMatchingKeys(e, s.removedDocuments, o).next(() => n.Qo.addMatchingKeys(e, s.addedDocuments, o)));
-			let u = a.withSequenceNumber(e.currentSequenceNumber);
-			null !== t.targetMismatches.get(o) ? u = u.withResumeToken(ByteString.EMPTY_BYTE_STRING, SnapshotVersion.min()).withLastLimboFreeSnapshotVersion(SnapshotVersion.min()) : s.resumeToken.approximateByteSize() > 0 && (u = u.withResumeToken(s.resumeToken, r)), i = i.insert(o, u), function __PRIVATE_shouldPersistTargetData(e, t, n) {
-				if (0 === e.resumeToken.approximateByteSize()) return true;
-				if (t.snapshotVersion.toMicroseconds() - e.snapshotVersion.toMicroseconds() >= cs) return true;
-				return n.addedDocuments.size + n.modifiedDocuments.size + n.removedDocuments.size > 0;
-			}(a, u, s) && _.push(n.Qo.updateTargetData(e, u));
-		});
-		let o = __PRIVATE_mutableDocumentMap(), a = __PRIVATE_documentKeySet();
-		if (t.documentUpdates.forEach((r) => {
-			t.resolvedLimboDocuments.has(r) && _.push(n.persistence.referenceDelegate.updateLimboDocument(e, r));
-		}), _.push(__PRIVATE_populateDocumentChangeBuffer(e, s, t.documentUpdates).next((e) => {
-			o = e.au, a = e.uu;
-		})), !r.isEqual(SnapshotVersion.min())) {
-			const t = n.Qo.getLastRemoteSnapshotVersion(e).next((t) => n.Qo.setTargetsMetadata(e, e.currentSequenceNumber, r));
-			_.push(t);
-		}
-		return PersistencePromise.waitFor(_).next(() => s.apply(e)).next(() => n.localDocuments.getLocalViewOfDocuments(e, o, a)).next(() => o);
-	}).then((e) => (n.nu = i, e));
-}
-/**
-* Populates document change buffer with documents from backend or a bundle.
-* Returns the document changes resulting from applying those documents, and
-* also a set of documents whose existence state are changed as a result.
-*
-* @param txn - Transaction to use to read existing documents from storage.
-* @param documentBuffer - Document buffer to collect the resulted changes to be
-*        applied to storage.
-* @param documents - Documents to be applied.
-*/ function __PRIVATE_populateDocumentChangeBuffer(e, t, n) {
-	let r = __PRIVATE_documentKeySet(), i = __PRIVATE_documentKeySet();
-	return n.forEach((e) => r = r.add(e)), t.getEntries(e, r).next((e) => {
-		let r = __PRIVATE_mutableDocumentMap();
-		return n.forEach((n, s) => {
-			const _ = e.get(n);
-			s.isFoundDocument() !== _.isFoundDocument() && (i = i.add(n)), s.isNoDocument() && s.version.isEqual(SnapshotVersion.min()) ? (t.removeEntry(n, s.readTime), r = r.insert(n, s)) : !_.isValidDocument() || s.version.compareTo(_.version) > 0 || 0 === s.version.compareTo(_.version) && _.hasPendingWrites ? (t.addEntry(s), r = r.insert(n, s)) : _t(us, "Ignoring outdated watch update for ", n, ". Current version:", _.version, " Watch version:", s.version);
-		}), {
-			au: r,
-			uu: i
-		};
-	});
-}
-/**
 * Gets the mutation batch after the passed in batchId in the mutation queue
 * or null if empty.
 * @param afterBatchId - If provided, the batch to search after.
@@ -57078,92 +53100,6 @@ function __PRIVATE_localStoreGetLastRemoteSnapshotVersion(e) {
 function __PRIVATE_localStoreGetNextMutationBatch(e, t) {
 	const n = __PRIVATE_debugCast(e);
 	return n.persistence.runTransaction("Get next mutation batch", "readonly", (e) => (void 0 === t && (t = fn), n.mutationQueue.getNextMutationBatchAfterBatchId(e, t)));
-}
-/**
-* Reads the current value of a Document with a given key or null if not
-* found - used for testing.
-*/
-/**
-* Assigns the given target an internal ID so that its results can be pinned so
-* they don't get GC'd. A target must be allocated in the local store before
-* the store can be used to manage its view.
-*
-* Allocating an already allocated `Target` will return the existing `TargetData`
-* for that `Target`.
-*/
-function __PRIVATE_localStoreAllocateTarget(e, t) {
-	const n = __PRIVATE_debugCast(e);
-	return n.persistence.runTransaction("Allocate target", "readwrite", (e) => {
-		let r;
-		return n.Qo.getTargetData(e, t).next((i) => i ? (r = i, PersistencePromise.resolve(r)) : n.Qo.allocateTargetId(e).next((i) => (r = new TargetData(t, i, "TargetPurposeListen", e.currentSequenceNumber), n.Qo.addTargetData(e, r).next(() => r))));
-	}).then((e) => {
-		const r = n.nu.get(e.targetId);
-		return (null === r || e.snapshotVersion.compareTo(r.snapshotVersion) > 0) && (n.nu = n.nu.insert(e.targetId, e), n.ru.set(t, e.targetId)), e;
-	});
-}
-/**
-* Returns the TargetData as seen by the LocalStore, including updates that may
-* have not yet been persisted to the TargetCache.
-*/
-/**
-* Unpins all the documents associated with the given target. If
-* `keepPersistedTargetData` is set to false and Eager GC enabled, the method
-* directly removes the associated target data from the target cache.
-*
-* Releasing a non-existing `Target` is a no-op.
-*/
-async function __PRIVATE_localStoreReleaseTarget(e, t, n) {
-	const r = __PRIVATE_debugCast(e), i = r.nu.get(t), s = n ? "readwrite" : "readwrite-primary";
-	try {
-		n || await r.persistence.runTransaction("Release target", s, (e) => r.persistence.referenceDelegate.removeTarget(e, i));
-	} catch (e) {
-		if (!__PRIVATE_isIndexedDbTransactionError(e)) throw e;
-		_t(us, `Failed to update sequence numbers for target ${t}: ${e}`);
-	}
-	r.nu = r.nu.remove(t), r.ru.delete(i.target);
-}
-/**
-* Runs the specified query against the local store and returns the results,
-* potentially taking advantage of query data from previous executions (such
-* as the set of remote keys).
-*
-* @param usePreviousResults - Whether results from previous executions can
-* be used to optimize this query execution.
-*/ function __PRIVATE_localStoreExecuteQuery(e, t, n) {
-	const r = __PRIVATE_debugCast(e);
-	let i = SnapshotVersion.min(), s = __PRIVATE_documentKeySet();
-	return r.persistence.runTransaction("Execute query", "readwrite", (e) => function __PRIVATE_localStoreGetTargetData(e, t, n) {
-		const r = __PRIVATE_debugCast(e), i = r.ru.get(n);
-		return void 0 !== i ? PersistencePromise.resolve(r.nu.get(i)) : r.Qo.getTargetData(t, n);
-	}(r, e, __PRIVATE_isPipeline(t) ? t : __PRIVATE_queryToTarget(t)).next((t) => {
-		if (t) return i = t.lastLimboFreeSnapshotVersion, r.Qo.getMatchingKeysForTargetId(e, t.targetId).next((e) => {
-			s = e;
-		});
-	}).next(() => r.tu.getDocumentsMatchingQuery(e, t, n ? i : SnapshotVersion.min(), n ? s : __PRIVATE_documentKeySet())).next((e) => (__PRIVATE_setMaxReadTime(r, e), {
-		documents: e,
-		cu: s
-	})));
-}
-function __PRIVATE_localStoreGetCachedTarget(e, t) {
-	const n = __PRIVATE_debugCast(e), r = __PRIVATE_debugCast(n.Qo), i = n.nu.get(t);
-	return i ? Promise.resolve(i.target ?? null) : n.persistence.runTransaction("Get target data", "readonly", (e) => r.Nt(e, t).next((e) => e?.target ?? null));
-}
-/**
-* Returns the set of documents that have been updated since the last call.
-* If this is the first call, returns the set of changes since client
-* initialization. Further invocations will return document that have changed
-* since the prior call.
-*/
-function __PRIVATE_localStoreGetNewDocumentChanges(e, t) {
-	const n = __PRIVATE_debugCast(e), r = n.iu.get(t) || SnapshotVersion.min();
-	return n.persistence.runTransaction("Get new document changes", "readonly", (e) => n.su.getAllFromCollectionGroup(e, t, __PRIVATE_newIndexOffsetSuccessorFromReadTime(r, Xn), Number.MAX_SAFE_INTEGER)).then((e) => (__PRIVATE_setMaxReadTime(n, e), e));
-}
-/** Sets the collection group's maximum read time from the given documents. */
-function __PRIVATE_setMaxReadTime(e, t) {
-	t.forEach((t, n) => {
-		const r = n.key.getCollectionGroup(), i = e.iu.get(r) || SnapshotVersion.min();
-		n.readTime.compareTo(i) > 0 && e.iu.set(r, n.readTime);
-	});
 }
 /**
 * @license
@@ -57305,148 +53241,8 @@ async function __PRIVATE_enableNetworkInternal(e) {
 */ async function __PRIVATE_disableNetworkInternal(e) {
 	for (const t of e.Du) await t(false);
 }
-/**
-* Returns the remote target ID currently mapped to this
-* sdkTargetId. Or returns `0` if the SDK target ID
-* is not currently mapped.
-* @param remoteStoreImpl
-* @param sdkTargetId
-*/
-function __PRIVATE_getRemoteTargetId(e, t) {
-	return e.wu.get(t) || void 0;
-}
-/**
-* Generates a new remote target ID that is acceptable
-* to map to the given SDK target ID.
-* @param remoteStoreImpl
-* @param sdkTargetId
-*/
-/**
-* Starts new listen for the given target. Uses resume token if provided. It
-* is a no-op if the target of given `TargetData` is already being listened to.
-*/
-function __PRIVATE_remoteStoreListen(e, t) {
-	const n = __PRIVATE_debugCast(e), r = __PRIVATE_getRemoteTargetId(n, t.targetId);
-	if (void 0 !== r && n.yu.has(r)) return;
-	const i = function __PRIVATE_allocateRemoteTargetId(e, t) {
-		const n = __PRIVATE_getRemoteTargetId(e, t);
-		void 0 !== n && e.bu.delete(n);
-		const r = function __PRIVATE_generateRemoteTargetId(e, t) {
-			return t % 2 != 0 ? e.xu.next() : e.Su.next();
-		}(e, t);
-		return e.wu.set(t, r), e.bu.set(r, t), r;
-	}(n, t.targetId);
-	_t(ls, "remoteStoreListen mapping SDK target ID to remote", t.targetId, i);
-	const s = new TargetData(t.target, i, t.purpose, t.sequenceNumber, t.snapshotVersion, t.lastLimboFreeSnapshotVersion, t.resumeToken);
-	n.yu.set(i, s), __PRIVATE_shouldStartWatchStream(n) ? __PRIVATE_startWatchStream(n) : __PRIVATE_ensureWatchStream(n).cr() && __PRIVATE_sendWatchRequest(n, s);
-}
-/**
-* Removes the listen from server. It is a no-op if the given target id is
-* not being listened to.
-*/ function __PRIVATE_remoteStoreUnlisten(e, t) {
-	const n = __PRIVATE_debugCast(e), r = __PRIVATE_ensureWatchStream(n), i = __PRIVATE_getRemoteTargetId(n, t);
-	_t(ls, "remoteStoreUnlisten removing mapping of SDK target ID to remote", t, i), n.yu.delete(i), n.wu.delete(t), n.bu.delete(i), r.cr() && __PRIVATE_sendUnwatchRequest(n, i), 0 === n.yu.size && (r.cr() ? r.hr() : __PRIVATE_canUseNetwork(n) && n.Fu.set("Unknown"));
-}
-/**
-* We need to increment the expected number of pending responses we're due
-* from watch so we wait for the ack to process any messages from this target.
-*/ function __PRIVATE_sendWatchRequest(e, t) {
-	if (e.Ou.st(t.targetId), t.resumeToken.approximateByteSize() > 0 || t.snapshotVersion.compareTo(SnapshotVersion.min()) > 0) {
-		const n = e.bu.get(t.targetId);
-		if (void 0 === n) return void _t(ls, "SDK target ID not found for remote ID: " + t.targetId);
-		const r = e.remoteSyncer.getRemoteKeysForTarget(n).size;
-		t = t.withExpectedCount(r);
-	}
-	__PRIVATE_ensureWatchStream(e).wr(t);
-}
-/**
-* We need to increment the expected number of pending responses we're due
-* from watch so we wait for the removal on the server before we process any
-* messages from this target.
-*/ function __PRIVATE_sendUnwatchRequest(e, t) {
-	e.Ou.st(t), __PRIVATE_ensureWatchStream(e).br(t);
-}
-function __PRIVATE_startWatchStream(e) {
-	e.Ou = new __PRIVATE_WatchChangeAggregator({
-		getRemoteKeysForTarget: (t) => {
-			const n = e.bu.get(t);
-			return void 0 !== n ? e.remoteSyncer.getRemoteKeysForTarget(n) : __PRIVATE_documentKeySet();
-		},
-		Nt: (t) => e.yu.get(t) || null,
-		vt: () => e.datastore.serializer.databaseId
-	}), __PRIVATE_ensureWatchStream(e).start(), e.Fu.Vu();
-}
-/**
-* Returns whether the watch stream should be started because it's necessary
-* and has not yet been started.
-*/ function __PRIVATE_shouldStartWatchStream(e) {
-	return __PRIVATE_canUseNetwork(e) && !__PRIVATE_ensureWatchStream(e).ur() && e.yu.size > 0;
-}
 function __PRIVATE_canUseNetwork(e) {
 	return 0 === __PRIVATE_debugCast(e).vu.size;
-}
-function __PRIVATE_cleanUpWatchStreamState(e) {
-	e.Ou = void 0;
-}
-async function __PRIVATE_onWatchStreamConnected(e) {
-	e.Fu.set("Online");
-}
-async function __PRIVATE_onWatchStreamOpen(e) {
-	e.yu.forEach((t, n) => {
-		__PRIVATE_sendWatchRequest(e, t);
-	});
-}
-async function __PRIVATE_onWatchStreamClose(e, t) {
-	__PRIVATE_cleanUpWatchStreamState(e), __PRIVATE_shouldStartWatchStream(e) ? (e.Fu.mu(t), __PRIVATE_startWatchStream(e)) : e.Fu.set("Unknown");
-}
-async function __PRIVATE_onWatchStreamChange(e, t, n) {
-	if (e.Fu.set("Online"), t instanceof __PRIVATE_WatchTargetChange && 2 === t.state && t.cause) try {
-		/** Handles an error on a target */
-		await async function __PRIVATE_handleTargetError(e, t) {
-			const n = t.cause;
-			for (const r of t.targetIds) {
-				if (e.yu.has(r)) {
-					const t = e.bu.get(r);
-					void 0 !== t && (await e.remoteSyncer.rejectListen(t, n), e.wu.delete(t), e.bu.delete(r)), e.yu.delete(r);
-				}
-				e.Ou.removeTarget(r);
-			}
-		}(e, t);
-	} catch (n) {
-		_t(ls, "Failed to remove targets %s: %s ", t.targetIds.join(","), n), await __PRIVATE_disableNetworkUntilRecovery(e, n);
-	}
-	else if (t instanceof __PRIVATE_DocumentWatchChange ? e.Ou.It(t) : t instanceof __PRIVATE_ExistenceFilterChange ? e.Ou.yt(t) : e.Ou.Vt(t), !n.isEqual(SnapshotVersion.min())) try {
-		const t = await __PRIVATE_localStoreGetLastRemoteSnapshotVersion(e.localStore);
-		n.compareTo(t) >= 0 && await function __PRIVATE_raiseWatchSnapshot(e, t) {
-			const n = e.Ou.Ct(t);
-			n.targetChanges.forEach((n, r) => {
-				if (n.resumeToken.approximateByteSize() > 0) {
-					const i = e.yu.get(r);
-					i && e.yu.set(r, i.withResumeToken(n.resumeToken, t));
-				}
-			}), n.targetMismatches.forEach((t, n) => {
-				const r = e.yu.get(t);
-				if (!r) return;
-				e.yu.set(t, r.withResumeToken(ByteString.EMPTY_BYTE_STRING, r.snapshotVersion)), __PRIVATE_sendUnwatchRequest(e, t);
-				__PRIVATE_sendWatchRequest(e, new TargetData(r.target, t, n, r.sequenceNumber));
-			});
-			const r = function __PRIVATE_toSdkRemoteEvent(e, t) {
-				const n = /* @__PURE__ */ new Map();
-				t.targetChanges.forEach((t, r) => {
-					const i = e.bu.get(r);
-					void 0 !== i && n.set(i, t);
-				});
-				let r = new SortedMap(__PRIVATE_primitiveComparator);
-				return t.targetMismatches.forEach((t, n) => {
-					const i = e.bu.get(t);
-					void 0 !== i && (r = r.insert(i, n));
-				}), new RemoteEvent(t.snapshotVersion, n, r, t.documentUpdates, t.augmentedDocumentUpdates, t.resolvedLimboDocuments);
-			}(e, n);
-			return e.remoteSyncer.applyRemoteEvent(r);
-		}(e, n);
-	} catch (t) {
-		_t(ls, "Failed to raise snapshot:", t), await __PRIVATE_disableNetworkUntilRecovery(e, t);
-	}
 }
 /**
 * Recovery logic for IndexedDB errors that takes the network offline until
@@ -57537,26 +53333,6 @@ async function __PRIVATE_remoteStoreHandleCredentialChange(e, t) {
 	t ? (n.vu.delete(2), await __PRIVATE_enableNetworkInternal(n)) : t || (n.vu.add(2), await __PRIVATE_disableNetworkInternal(n), n.Fu.set("Unknown"));
 }
 /**
-* If not yet initialized, registers the WatchStream and its network state
-* callback with `remoteStoreImpl`. Returns the existing stream if one is
-* already available.
-*
-* PORTING NOTE: On iOS and Android, the WatchStream gets registered on startup.
-* This is not done on Web to allow it to be tree-shaken.
-*/ function __PRIVATE_ensureWatchStream(e) {
-	return e.Mu || (e.Mu = function __PRIVATE_newPersistentWatchStream(e, t, n) {
-		const r = __PRIVATE_debugCast(e);
-		return r.Mr(), new __PRIVATE_PersistentListenStream(t, r.connection, r.authCredentials, r.appCheckCredentials, r.serializer, n);
-	}(e.datastore, e.asyncQueue, {
-		gn: __PRIVATE_onWatchStreamConnected.bind(null, e),
-		wn: __PRIVATE_onWatchStreamOpen.bind(null, e),
-		Sn: __PRIVATE_onWatchStreamClose.bind(null, e),
-		yr: __PRIVATE_onWatchStreamChange.bind(null, e)
-	}), e.Du.push(async (t) => {
-		t ? (e.Mu.Er(), __PRIVATE_shouldStartWatchStream(e) ? __PRIVATE_startWatchStream(e) : e.Fu.set("Unknown")) : (await e.Mu.stop(), __PRIVATE_cleanUpWatchStreamState(e));
-	})), e.Mu;
-}
-/**
 * If not yet initialized, registers the WriteStream and its network state
 * callback with `remoteStoreImpl`. Returns the existing stream if one is
 * already available.
@@ -57593,25 +53369,6 @@ async function __PRIVATE_remoteStoreHandleCredentialChange(e, t) {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-var __PRIVATE_AsyncObserver = class {
-	constructor(e) {
-		this.observer = e, this.muted = false;
-	}
-	next(e) {
-		this.muted || this.observer.next && this.Bu(this.observer.next, e);
-	}
-	error(e) {
-		this.muted || (this.observer.error ? this.Bu(this.observer.error, e) : __PRIVATE_logError("Uncaught Error in snapshot listener:", e.toString()));
-	}
-	Lu() {
-		this.muted = true;
-	}
-	Bu(e, t) {
-		setTimeout(() => {
-			this.muted || e(t);
-		}, 0);
-	}
-};
 /**
 * @license
 * Copyright 2017 Google LLC
@@ -57715,69 +53472,6 @@ var DelayedOperation = class DelayedOperation {
 * limitations under the License.
 */
 /**
-*  Creates an instance of BundleReader without exposing the BundleReaderSyncImpl class type.
-*/ var Es = "IndexBackfiller";
-/** How long we wait to try running index backfill after SDK initialization. */
-/** This class is responsible for the scheduling of Index Backfiller. */
-var __PRIVATE_IndexBackfillerScheduler = class {
-	constructor(e, t) {
-		this.asyncQueue = e, this.Hu = t, this.task = null;
-	}
-	start() {
-		this.Ju(15e3);
-	}
-	stop() {
-		this.task && (this.task.cancel(), this.task = null);
-	}
-	get started() {
-		return null !== this.task;
-	}
-	Ju(e) {
-		_t(Es, `Scheduled in ${e}ms`), this.task = this.asyncQueue.enqueueAfterDelay("index_backfill", e, async () => {
-			this.task = null;
-			try {
-				_t(Es, `Documents written: ${await this.Hu.Yu()}`);
-			} catch (e) {
-				__PRIVATE_isIndexedDbTransactionError(e) ? _t(Es, "Ignoring IndexedDB error during index backfill: ", e) : await __PRIVATE_ignoreIfPrimaryLeaseLoss(e);
-			}
-			await this.Ju(6e4);
-		});
-	}
-};
-/** Implements the steps for backfilling indexes. */ var __PRIVATE_IndexBackfiller = class {
-	constructor(e, t) {
-		this.localStore = e, this.persistence = t;
-	}
-	async Yu(e = 50) {
-		return this.persistence.runTransaction("Backfill Indexes", "readwrite-primary", (t) => this.Zu(t, e));
-	}
-	/** Writes index entries until the cap is reached. Returns the number of documents processed. */ Zu(e, t) {
-		const n = /* @__PURE__ */ new Set();
-		let r = t, i = true;
-		return PersistencePromise.doWhile(() => true === i && r > 0, () => this.localStore.indexManager.getNextCollectionGroupToUpdate(e).next((t) => {
-			if (null !== t && !n.has(t)) return _t(Es, `Processing collection: ${t}`), this.Xu(e, t, r).next((e) => {
-				r -= e, n.add(t);
-			});
-			i = false;
-		})).next(() => t - r);
-	}
-	/**
-	* Writes entries for the provided collection group. Returns the number of documents processed.
-	*/ Xu(e, t, n) {
-		return this.localStore.indexManager.getMinOffsetFromCollectionGroup(e, t).next((r) => this.localStore.localDocuments.getNextDocuments(e, t, r, n).next((n) => {
-			const i = n.changes;
-			return this.localStore.indexManager.updateIndexEntries(e, i).next(() => this.ec(r, n)).next((n) => (_t(Es, `Updating offset: ${n}`), this.localStore.indexManager.updateCollectionGroup(e, t, n))).next(() => i.size);
-		}));
-	}
-	/** Returns the next offset based on the provided documents. */ ec(e, t) {
-		let n = e;
-		return t.changes.forEach((e, t) => {
-			const r = __PRIVATE_newIndexOffsetFromDocument(t);
-			__PRIVATE_indexOffsetComparator(r, n) > 0 && (n = r);
-		}), new IndexOffset(n.readTime, n.documentKey, Math.max(t.batchId, e.largestBatchId));
-	}
-};
-/**
 * @license
 * Copyright 2019 Google LLC
 *
@@ -57793,19 +53487,6 @@ var __PRIVATE_IndexBackfillerScheduler = class {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-var hs = "firestore_clients";
-/** Assembles the key for a client state in WebStorage */ function createWebStorageClientStateKey(e, t) {
-	return `${hs}_${e}_${t}`;
-}
-var Ts = "firestore_mutations";
-/** Assembles the key for a mutation batch in WebStorage */ function createWebStorageMutationBatchKey(e, t, n) {
-	let r = `${Ts}_${e}_${n}`;
-	return t.isAuthenticated() && (r += `_${t.uid}`), r;
-}
-var Ps = "firestore_targets";
-/** Assembles the key for a query state in WebStorage */ function createWebStorageQueryTargetMetadataKey(e, t) {
-	return `${Ps}_${e}_${t}`;
-}
 /**
 * @license
 * Copyright 2018 Google LLC
@@ -57822,106 +53503,6 @@ var Ps = "firestore_targets";
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-var Is = "SharedClientState";
-/**
-* Holds the state of a mutation batch, including its user ID, batch ID and
-* whether the batch is 'pending', 'acknowledged' or 'rejected'.
-*/
-var __PRIVATE_MutationMetadata = class __PRIVATE_MutationMetadata {
-	constructor(e, t, n, r) {
-		this.user = e, this.batchId = t, this.state = n, this.error = r;
-	}
-	/**
-	* Parses a MutationMetadata from its JSON representation in WebStorage.
-	* Logs a warning and returns null if the format of the data is not valid.
-	*/ static tc(e, t, n) {
-		const r = JSON.parse(n);
-		let i, s = "object" == typeof r && -1 !== [
-			"pending",
-			"acknowledged",
-			"rejected"
-		].indexOf(r.state) && (void 0 === r.error || "object" == typeof r.error);
-		return s && r.error && (s = "string" == typeof r.error.message && "string" == typeof r.error.code, s && (i = new J(r.error.code, r.error.message))), s ? new __PRIVATE_MutationMetadata(e, t, r.state, i) : (__PRIVATE_logError(Is, `Failed to parse mutation state for ID '${t}': ${n}`), null);
-	}
-	nc() {
-		const e = {
-			state: this.state,
-			updateTimeMs: Date.now()
-		};
-		return this.error && (e.error = {
-			code: this.error.code,
-			message: this.error.message
-		}), JSON.stringify(e);
-	}
-};
-/**
-* Holds the state of a query target, including its target ID and whether the
-* target is 'not-current', 'current' or 'rejected'.
-*/
-var __PRIVATE_QueryTargetMetadata = class __PRIVATE_QueryTargetMetadata {
-	constructor(e, t, n) {
-		this.targetId = e, this.state = t, this.error = n;
-	}
-	/**
-	* Parses a QueryTargetMetadata from its JSON representation in WebStorage.
-	* Logs a warning and returns null if the format of the data is not valid.
-	*/ static tc(e, t) {
-		const n = JSON.parse(t);
-		let r, i = "object" == typeof n && -1 !== [
-			"not-current",
-			"current",
-			"rejected"
-		].indexOf(n.state) && (void 0 === n.error || "object" == typeof n.error);
-		return i && n.error && (i = "string" == typeof n.error.message && "string" == typeof n.error.code, i && (r = new J(n.error.code, n.error.message))), i ? new __PRIVATE_QueryTargetMetadata(e, n.state, r) : (__PRIVATE_logError(Is, `Failed to parse target state for ID '${e}': ${t}`), null);
-	}
-	nc() {
-		const e = {
-			state: this.state,
-			updateTimeMs: Date.now()
-		};
-		return this.error && (e.error = {
-			code: this.error.code,
-			message: this.error.message
-		}), JSON.stringify(e);
-	}
-};
-/**
-* This class represents the immutable ClientState for a client read from
-* WebStorage, containing the list of active query targets.
-*/ var __PRIVATE_RemoteClientState = class __PRIVATE_RemoteClientState {
-	constructor(e, t) {
-		this.clientId = e, this.activeTargetIds = t;
-	}
-	/**
-	* Parses a RemoteClientState from the JSON representation in WebStorage.
-	* Logs a warning and returns null if the format of the data is not valid.
-	*/ static tc(e, t) {
-		const n = JSON.parse(t);
-		let r = "object" == typeof n && n.activeTargetIds instanceof Array, i = __PRIVATE_targetIdSet();
-		for (let e = 0; r && e < n.activeTargetIds.length; ++e) r = isSafeInteger(n.activeTargetIds[e]), i = i.add(n.activeTargetIds[e]);
-		return r ? new __PRIVATE_RemoteClientState(e, i) : (__PRIVATE_logError(Is, `Failed to parse client data for instance '${e}': ${t}`), null);
-	}
-};
-/**
-* This class represents the online state for all clients participating in
-* multi-tab. The online state is only written to by the primary client, and
-* used in secondary clients to update their query views.
-*/ var __PRIVATE_SharedOnlineState = class __PRIVATE_SharedOnlineState {
-	constructor(e, t) {
-		this.clientId = e, this.onlineState = t;
-	}
-	/**
-	* Parses a SharedOnlineState from its JSON representation in WebStorage.
-	* Logs a warning and returns null if the format of the data is not valid.
-	*/ static tc(e) {
-		const t = JSON.parse(e);
-		return "object" == typeof t && -1 !== [
-			"Unknown",
-			"Online",
-			"Offline"
-		].indexOf(t.onlineState) && "string" == typeof t.clientId ? new __PRIVATE_SharedOnlineState(t.clientId, t.onlineState) : (__PRIVATE_logError(Is, `Failed to parse online state: ${e}`), null);
-	}
-};
 /**
 * Metadata state of the local client. Unlike `RemoteClientState`, this class is
 * mutable and keeps track of all pending mutations, which allows us to
@@ -57951,256 +53532,6 @@ var __PRIVATE_LocalClientState = class {
 			updateTimeMs: Date.now()
 		};
 		return JSON.stringify(e);
-	}
-};
-/**
-* `WebStorageSharedClientState` uses WebStorage (window.localStorage) as the
-* backing store for the SharedClientState. It keeps track of all active
-* clients and supports modifications of the local client's data.
-*/ var __PRIVATE_WebStorageSharedClientState = class {
-	constructor(e, t, n, r, i) {
-		this.window = e, this.Kn = t, this.persistenceKey = n, this._c = r, this.syncEngine = null, this.onlineStateHandler = null, this.sequenceNumberHandler = null, this.oc = this.ac.bind(this), this.uc = new SortedMap(__PRIVATE_primitiveComparator), this.started = false, this.cc = [];
-		const s = n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-		this.storage = this.window.localStorage, this.currentUser = i, this.lc = createWebStorageClientStateKey(this.persistenceKey, this._c), this.Ec = function createWebStorageSequenceNumberKey(e) {
-			return `firestore_sequence_number_${e}`;
-		}(this.persistenceKey), this.uc = this.uc.insert(this._c, new __PRIVATE_LocalClientState()), this.hc = new RegExp(`^${hs}_${s}_([^_]*)$`), this.Tc = new RegExp(`^${Ts}_${s}_(\\d+)(?:_(.*))?$`), this.Pc = new RegExp(`^${Ps}_${s}_(\\d+)$`), this.Ic = function createWebStorageOnlineStateKey(e) {
-			return `firestore_online_state_${e}`;
-		}(this.persistenceKey), this.Rc = function createBundleLoadedKey(e) {
-			return `firestore_bundle_loaded_v2_${e}`;
-		}(this.persistenceKey), this.window.addEventListener("storage", this.oc);
-	}
-	/** Returns 'true' if WebStorage is available in the current environment. */ static En(e) {
-		return !(!e || !e.localStorage);
-	}
-	async start() {
-		const e = await this.syncEngine.La();
-		for (const t of e) {
-			if (t === this._c) continue;
-			const e = this.getItem(createWebStorageClientStateKey(this.persistenceKey, t));
-			if (e) {
-				const n = __PRIVATE_RemoteClientState.tc(t, e);
-				n && (this.uc = this.uc.insert(n.clientId, n));
-			}
-		}
-		this.Ac();
-		const t = this.storage.getItem(this.Ic);
-		if (t) {
-			const e = this.Vc(t);
-			e && this.dc(e);
-		}
-		for (const e of this.cc) this.ac(e);
-		this.cc = [], this.window.addEventListener("pagehide", () => this.shutdown()), this.started = true;
-	}
-	writeSequenceNumber(e) {
-		this.setItem(this.Ec, JSON.stringify(e));
-	}
-	getAllActiveQueryTargets() {
-		return this.fc(this.uc);
-	}
-	isActiveQueryTarget(e) {
-		let t = false;
-		return this.uc.forEach((n, r) => {
-			r.activeTargetIds.has(e) && (t = true);
-		}), t;
-	}
-	addPendingMutation(e) {
-		this.mc(e, "pending");
-	}
-	updateMutationState(e, t, n) {
-		this.mc(e, t, n), this.gc(e);
-	}
-	addLocalQueryTarget(e, t = true) {
-		let n = "not-current";
-		if (this.isActiveQueryTarget(e)) {
-			const t = this.storage.getItem(createWebStorageQueryTargetMetadataKey(this.persistenceKey, e));
-			if (t) {
-				const r = __PRIVATE_QueryTargetMetadata.tc(e, t);
-				r && (n = r.state);
-			}
-		}
-		return t && this.yc.rc(e), this.Ac(), n;
-	}
-	removeLocalQueryTarget(e) {
-		this.yc.sc(e), this.Ac();
-	}
-	isLocalQueryTarget(e) {
-		return this.yc.activeTargetIds.has(e);
-	}
-	clearQueryState(e) {
-		this.removeItem(createWebStorageQueryTargetMetadataKey(this.persistenceKey, e));
-	}
-	updateQueryState(e, t, n) {
-		this.wc(e, t, n);
-	}
-	handleUserChange(e, t, n) {
-		t.forEach((e) => {
-			this.gc(e);
-		}), this.currentUser = e, n.forEach((e) => {
-			this.addPendingMutation(e);
-		});
-	}
-	setOnlineState(e) {
-		this.bc(e);
-	}
-	notifyBundleLoaded(e) {
-		this.Sc(e);
-	}
-	shutdown() {
-		this.started && (this.window.removeEventListener("storage", this.oc), this.removeItem(this.lc), this.started = false);
-	}
-	getItem(e) {
-		const t = this.storage.getItem(e);
-		return _t(Is, "READ", e, t), t;
-	}
-	setItem(e, t) {
-		_t(Is, "SET", e, t), this.storage.setItem(e, t);
-	}
-	removeItem(e) {
-		_t(Is, "REMOVE", e), this.storage.removeItem(e);
-	}
-	ac(e) {
-		const t = e;
-		if (t.storageArea === this.storage) {
-			if (_t(Is, "EVENT", t.key, t.newValue), t.key === this.lc) return void __PRIVATE_logError("Received WebStorage notification for local change. Another client might have garbage-collected our state");
-			this.Kn.enqueueRetryable(async () => {
-				if (this.started) {
-					if (null !== t.key) {
-						if (this.hc.test(t.key)) {
-							if (null == t.newValue) {
-								const e = this.xc(t.key);
-								return this.vc(e, null);
-							}
-							{
-								const e = this.Dc(t.key, t.newValue);
-								if (e) return this.vc(e.clientId, e);
-							}
-						} else if (this.Tc.test(t.key)) {
-							if (null !== t.newValue) {
-								const e = this.Cc(t.key, t.newValue);
-								if (e) return this.Fc(e);
-							}
-						} else if (this.Pc.test(t.key)) {
-							if (null !== t.newValue) {
-								const e = this.Oc(t.key, t.newValue);
-								if (e) return this.Mc(e);
-							}
-						} else if (t.key === this.Ic) {
-							if (null !== t.newValue) {
-								const e = this.Vc(t.newValue);
-								if (e) return this.dc(e);
-							}
-						} else if (t.key === this.Ec) {
-							const e = function __PRIVATE_fromWebStorageSequenceNumber(e) {
-								let t = __PRIVATE_ListenSequence.Lr;
-								if (null != e) try {
-									const n = JSON.parse(e);
-									__PRIVATE_hardAssert("number" == typeof n, 30636, { Nc: e }), t = n;
-								} catch (e) {
-									__PRIVATE_logError(Is, "Failed to read sequence number from WebStorage", e);
-								}
-								return t;
-							}(t.newValue);
-							e !== __PRIVATE_ListenSequence.Lr && this.sequenceNumberHandler(e);
-						} else if (t.key === this.Rc) {
-							const e = this.Bc(t.newValue);
-							await Promise.all(e.map((e) => this.syncEngine.Lc(e)));
-						}
-					}
-				} else this.cc.push(t);
-			});
-		}
-	}
-	get yc() {
-		return this.uc.get(this._c);
-	}
-	Ac() {
-		this.setItem(this.lc, this.yc.nc());
-	}
-	mc(e, t, n) {
-		const r = new __PRIVATE_MutationMetadata(this.currentUser, e, t, n), i = createWebStorageMutationBatchKey(this.persistenceKey, this.currentUser, e);
-		this.setItem(i, r.nc());
-	}
-	gc(e) {
-		const t = createWebStorageMutationBatchKey(this.persistenceKey, this.currentUser, e);
-		this.removeItem(t);
-	}
-	bc(e) {
-		const t = {
-			clientId: this._c,
-			onlineState: e
-		};
-		this.storage.setItem(this.Ic, JSON.stringify(t));
-	}
-	wc(e, t, n) {
-		const r = createWebStorageQueryTargetMetadataKey(this.persistenceKey, e), i = new __PRIVATE_QueryTargetMetadata(e, t, n);
-		this.setItem(r, i.nc());
-	}
-	Sc(e) {
-		const t = JSON.stringify(Array.from(e));
-		this.setItem(this.Rc, t);
-	}
-	/**
-	* Parses a client state key in WebStorage. Returns null if the key does not
-	* match the expected key format.
-	*/ xc(e) {
-		const t = this.hc.exec(e);
-		return t ? t[1] : null;
-	}
-	/**
-	* Parses a client state in WebStorage. Returns 'null' if the value could not
-	* be parsed.
-	*/ Dc(e, t) {
-		const n = this.xc(e);
-		return __PRIVATE_RemoteClientState.tc(n, t);
-	}
-	/**
-	* Parses a mutation batch state in WebStorage. Returns 'null' if the value
-	* could not be parsed.
-	*/ Cc(e, t) {
-		const n = this.Tc.exec(e), r = Number(n[1]), i = void 0 !== n[2] ? n[2] : null;
-		return __PRIVATE_MutationMetadata.tc(new User(i), r, t);
-	}
-	/**
-	* Parses a query target state from WebStorage. Returns 'null' if the value
-	* could not be parsed.
-	*/ Oc(e, t) {
-		const n = this.Pc.exec(e), r = Number(n[1]);
-		return __PRIVATE_QueryTargetMetadata.tc(r, t);
-	}
-	/**
-	* Parses an online state from WebStorage. Returns 'null' if the value
-	* could not be parsed.
-	*/ Vc(e) {
-		return __PRIVATE_SharedOnlineState.tc(e);
-	}
-	Bc(e) {
-		return JSON.parse(e);
-	}
-	async Fc(e) {
-		if (e.user.uid === this.currentUser.uid) return this.syncEngine.$c(e.batchId, e.state, e.error);
-		_t(Is, `Ignoring mutation for non-active user ${e.user.uid}`);
-	}
-	Mc(e) {
-		return this.syncEngine.Uc(e.targetId, e.state, e.error);
-	}
-	vc(e, t) {
-		const n = t ? this.uc.insert(e, t) : this.uc.remove(e), r = this.fc(this.uc), i = this.fc(n), s = [], _ = [];
-		return i.forEach((e) => {
-			r.has(e) || s.push(e);
-		}), r.forEach((e) => {
-			i.has(e) || _.push(e);
-		}), this.syncEngine.kc(s, _).then(() => {
-			this.uc = n;
-		});
-	}
-	dc(e) {
-		this.uc.get(e.clientId) && this.onlineStateHandler(e.onlineState);
-	}
-	fc(e) {
-		let t = __PRIVATE_targetIdSet();
-		return e.forEach((e, n) => {
-			t = t.unionWith(n.activeTargetIds);
-		}), t;
 	}
 };
 var __PRIVATE_MemorySharedClientState = class {
@@ -58255,9 +53586,6 @@ var __PRIVATE_MemorySharedClientState = class {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-/** The Platform's 'window' implementation or null if not available. */ function __PRIVATE_getWindow() {
-	return "undefined" != typeof window ? window : null;
-}
 /** The Platform's 'document' implementation or null if not available. */ function getDocument() {
 	return "undefined" != typeof document ? document : null;
 }
@@ -58278,79 +53606,6 @@ var __PRIVATE_MemorySharedClientState = class {
 * limitations under the License.
 */
 /**
-* DocumentSet is an immutable (copy-on-write) collection that holds documents
-* in order specified by the provided comparator. We always add a document key
-* comparator on top of what is provided to guarantee document equality based on
-* the key.
-*/ var DocumentSet = class DocumentSet {
-	/**
-	* Returns an empty copy of the existing DocumentSet, using the same
-	* comparator.
-	*/
-	static emptySet(e) {
-		return new DocumentSet(e.comparator);
-	}
-	/** The default ordering is by key if the comparator is omitted */ constructor(e) {
-		this.comparator = e ? (t, n) => e(t, n) || Ee.comparator(t.key, n.key) : (e, t) => Ee.comparator(e.key, t.key), this.keyedMap = documentMap(), this.sortedSet = new SortedMap(this.comparator);
-	}
-	has(e) {
-		return null != this.keyedMap.get(e);
-	}
-	get(e) {
-		return this.keyedMap.get(e);
-	}
-	first() {
-		return this.sortedSet.minKey();
-	}
-	last() {
-		return this.sortedSet.maxKey();
-	}
-	isEmpty() {
-		return this.sortedSet.isEmpty();
-	}
-	/**
-	* Returns the index of the provided key in the document set, or -1 if the
-	* document key is not present in the set;
-	*/ indexOf(e) {
-		const t = this.keyedMap.get(e);
-		return t ? this.sortedSet.indexOf(t) : -1;
-	}
-	get size() {
-		return this.sortedSet.size;
-	}
-	/** Iterates documents in order defined by "comparator" */ forEach(e) {
-		this.sortedSet.inorderTraversal((t, n) => (e(t), false));
-	}
-	/** Inserts or updates a document with the same key */ add(e) {
-		const t = this.delete(e.key);
-		return t.copy(t.keyedMap.insert(e.key, e), t.sortedSet.insert(e, null));
-	}
-	/** Deletes a document with a given key */ delete(e) {
-		const t = this.get(e);
-		return t ? this.copy(this.keyedMap.remove(e), this.sortedSet.remove(t)) : this;
-	}
-	isEqual(e) {
-		if (!(e instanceof DocumentSet)) return false;
-		if (this.size !== e.size) return false;
-		const t = this.sortedSet.getIterator(), n = e.sortedSet.getIterator();
-		for (; t.hasNext();) {
-			const e = t.getNext().key, r = n.getNext().key;
-			if (!e.isEqual(r)) return false;
-		}
-		return true;
-	}
-	toString() {
-		const e = [];
-		return this.forEach((t) => {
-			e.push(t.toString());
-		}), 0 === e.length ? "DocumentSet ()" : "DocumentSet (\n  " + e.join("  \n") + "\n)";
-	}
-	copy(e, t) {
-		const n = new DocumentSet();
-		return n.comparator = this.comparator, n.keyedMap = e, n.sortedSet = t, n;
-	}
-};
-/**
 * @license
 * Copyright 2017 Google LLC
 *
@@ -58367,66 +53622,6 @@ var __PRIVATE_MemorySharedClientState = class {
 * limitations under the License.
 */
 /**
-* DocumentChangeSet keeps track of a set of changes to docs in a query, merging
-* duplicate events for the same doc.
-*/ var __PRIVATE_DocumentChangeSet = class {
-	constructor() {
-		this.Kc = new SortedMap(Ee.comparator);
-	}
-	track(e) {
-		const t = e.doc.key, n = this.Kc.get(t);
-		n ? 0 !== e.type && 3 === n.type ? this.Kc = this.Kc.insert(t, e) : 3 === e.type && 1 !== n.type ? this.Kc = this.Kc.insert(t, {
-			type: n.type,
-			doc: e.doc
-		}) : 2 === e.type && 2 === n.type ? this.Kc = this.Kc.insert(t, {
-			type: 2,
-			doc: e.doc
-		}) : 2 === e.type && 0 === n.type ? this.Kc = this.Kc.insert(t, {
-			type: 0,
-			doc: e.doc
-		}) : 1 === e.type && 0 === n.type ? this.Kc = this.Kc.remove(t) : 1 === e.type && 2 === n.type ? this.Kc = this.Kc.insert(t, {
-			type: 1,
-			doc: n.doc
-		}) : 0 === e.type && 1 === n.type ? this.Kc = this.Kc.insert(t, {
-			type: 2,
-			doc: e.doc
-		}) : ke(63341, {
-			Bt: e,
-			Wc: n
-		}) : this.Kc = this.Kc.insert(t, e);
-	}
-	Gc() {
-		const e = [];
-		return this.Kc.inorderTraversal((t, n) => {
-			e.push(n);
-		}), e;
-	}
-};
-var ViewSnapshot = class ViewSnapshot {
-	constructor(e, t, n, r, i, s, _, o, a) {
-		this.query = e, this.docs = t, this.oldDocs = n, this.docChanges = r, this.mutatedKeys = i, this.fromCache = s, this.syncStateChanged = _, this.excludesMetadataChanges = o, this.hasCachedResults = a;
-	}
-	/** Returns a view snapshot as if all documents in the snapshot were added. */ static fromInitialDocuments(e, t, n, r, i) {
-		const s = [];
-		return t.forEach((e) => {
-			s.push({
-				type: 0,
-				doc: e
-			});
-		}), new ViewSnapshot(e, t, DocumentSet.emptySet(t), s, n, r, true, false, i);
-	}
-	get hasPendingWrites() {
-		return !this.mutatedKeys.isEmpty();
-	}
-	isEqual(e) {
-		if (!(this.fromCache === e.fromCache && this.hasCachedResults === e.hasCachedResults && this.syncStateChanged === e.syncStateChanged && this.mutatedKeys.isEqual(e.mutatedKeys) && __PRIVATE_queryOrPipelineEqual(this.query, e.query) && this.docs.isEqual(e.docs) && this.oldDocs.isEqual(e.oldDocs))) return false;
-		const t = this.docChanges, n = e.docChanges;
-		if (t.length !== n.length) return false;
-		for (let e = 0; e < t.length; e++) if (t[e].type !== n[e].type || !t[e].doc.isEqual(n[e].doc)) return false;
-		return true;
-	}
-};
-/**
 * @license
 * Copyright 2017 Google LLC
 *
@@ -58442,17 +53637,6 @@ var ViewSnapshot = class ViewSnapshot {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-/**
-* Holds the listeners and the last received ViewSnapshot for a query being
-* tracked by EventManager.
-*/ var __PRIVATE_QueryListenersInfo = class {
-	constructor() {
-		this.jc = void 0, this.zc = [];
-	}
-	Hc() {
-		return this.zc.some((e) => e.Jc());
-	}
-};
 var __PRIVATE_EventManagerImpl = class {
 	constructor() {
 		this.queries = __PRIVATE_newQueriesObjectMap(), this.onlineState = "Unknown", this.Yc = /* @__PURE__ */ new Set();
@@ -58469,77 +53653,6 @@ var __PRIVATE_EventManagerImpl = class {
 function __PRIVATE_newQueriesObjectMap() {
 	return new ObjectMap((e) => __PRIVATE_canonifyQueryOrPipeline(e), __PRIVATE_queryOrPipelineEqual);
 }
-async function __PRIVATE_eventManagerListen(e, t) {
-	const n = __PRIVATE_debugCast(e);
-	let r = 3;
-	const i = t.query;
-	let s = n.queries.get(i);
-	s ? !s.Hc() && t.Jc() && (r = 2) : (s = new __PRIVATE_QueryListenersInfo(), r = t.Jc() ? 0 : 1);
-	try {
-		switch (r) {
-			case 0:
-				s.jc = await n.onListen(
-					i,
-					/** enableRemoteListen= */
-					!0
-				);
-				break;
-			case 1:
-				s.jc = await n.onListen(
-					i,
-					/** enableRemoteListen= */
-					!1
-				);
-				break;
-			case 2: await n.onFirstRemoteStoreListen(i);
-		}
-	} catch (e) {
-		const n = __PRIVATE_wrapInUserErrorIfRecoverable(e, `Initialization of query '${__PRIVATE_isPipeline(t.query) ? __PRIVATE_canonifyPipeline(t.query) : __PRIVATE_stringifyQuery(t.query)}' failed`);
-		t.onError(n);
-		return;
-	}
-	if (n.queries.set(i, s), s.zc.push(t), t.Zc(n.onlineState), s.jc) t.Xc(s.jc) && __PRIVATE_raiseSnapshotsInSyncEvent(n);
-}
-async function __PRIVATE_eventManagerUnlisten(e, t) {
-	const n = __PRIVATE_debugCast(e), r = t.query;
-	let i = 3;
-	const s = n.queries.get(r);
-	if (s) {
-		const e = s.zc.indexOf(t);
-		e >= 0 && (s.zc.splice(e, 1), 0 === s.zc.length ? i = t.Jc() ? 0 : 1 : !s.Hc() && t.Jc() && (i = 2));
-	}
-	switch (i) {
-		case 0: return n.queries.delete(r), n.onUnlisten(
-			r,
-			/** disableRemoteListen= */
-			true
-		);
-		case 1: return n.queries.delete(r), n.onUnlisten(
-			r,
-			/** disableRemoteListen= */
-			false
-		);
-		case 2: return n.onLastRemoteStoreUnlisten(r);
-		default: return;
-	}
-}
-function __PRIVATE_eventManagerOnWatchChange(e, t) {
-	const n = __PRIVATE_debugCast(e);
-	let r = false;
-	for (const e of t) {
-		const t = e.query, i = n.queries.get(t);
-		if (i) {
-			for (const t of i.zc) t.Xc(e) && (r = true);
-			i.jc = e;
-		}
-	}
-	r && __PRIVATE_raiseSnapshotsInSyncEvent(n);
-}
-function __PRIVATE_eventManagerOnWatchError(e, t, n) {
-	const r = __PRIVATE_debugCast(e), i = r.queries.get(t);
-	if (i) for (const e of i.zc) e.onError(n);
-	r.queries.delete(t);
-}
 function __PRIVATE_raiseSnapshotsInSyncEvent(e) {
 	e.Yc.forEach((e) => {
 		e.next();
@@ -58550,56 +53663,6 @@ var Rs;
 	/** Listen to both cache and server changes */
 	e.Default = "default", e.Cache = "cache";
 })(Rs || (Rs = {}));
-/**
-* QueryListener takes a series of internal view snapshots and determines
-* when to raise the event.
-*
-* It uses an Observer to dispatch events.
-*/
-var __PRIVATE_QueryListener = class {
-	constructor(e, t, n) {
-		this.query = e, this.el = t, this.tl = false, this.nl = null, this.onlineState = "Unknown", this.options = n || {};
-	}
-	/**
-	* Applies the new ViewSnapshot to this listener, raising a user-facing event
-	* if applicable (depending on what changed, whether the user has opted into
-	* metadata-only changes, etc.). Returns true if a user-facing event was
-	* indeed raised.
-	*/ Xc(e) {
-		if (!this.options.includeMetadataChanges) {
-			const t = [];
-			for (const n of e.docChanges) 3 !== n.type && t.push(n);
-			e = new ViewSnapshot(e.query, e.docs, e.oldDocs, t, e.mutatedKeys, e.fromCache, e.syncStateChanged, true, e.hasCachedResults);
-		}
-		let t = false;
-		return this.tl ? this.rl(e) && (this.el.next(e), t = true) : this.il(e, this.onlineState) && (this.sl(e), t = true), this.nl = e, t;
-	}
-	onError(e) {
-		this.el.error(e);
-	}
-	/** Returns whether a snapshot was raised. */ Zc(e) {
-		this.onlineState = e;
-		let t = false;
-		return this.nl && !this.tl && this.il(this.nl, e) && (this.sl(this.nl), t = true), t;
-	}
-	il(e, t) {
-		if (!e.fromCache) return true;
-		if (!this.Jc()) return true;
-		const n = "Offline" !== t;
-		return (!this.options.waitForSyncWhenOnline || !n) && (!e.docs.isEmpty() || e.hasCachedResults || "Offline" === t);
-	}
-	rl(e) {
-		if (e.docChanges.length > 0) return true;
-		const t = this.nl && this.nl.hasPendingWrites !== e.hasPendingWrites;
-		return !(!e.syncStateChanged && !t) && true === this.options.includeMetadataChanges;
-	}
-	sl(e) {
-		e = ViewSnapshot.fromInitialDocuments(e.query, e.docs, e.mutatedKeys, e.fromCache, e.hasCachedResults), this.tl = true, this.el.next(e);
-	}
-	Jc() {
-		return this.options.source !== Rs.Cache;
-	}
-};
 /**
 * @license
 * Copyright 2020 Google LLC
@@ -58617,10 +53680,6 @@ var __PRIVATE_QueryListener = class {
 * limitations under the License.
 */
 /**
-* Returns a `LoadBundleTaskProgress` representing the progress that the loading
-* has succeeded.
-*/
-/**
 * @license
 * Copyright 2017 Google LLC
 *
@@ -58636,246 +53695,23 @@ var __PRIVATE_QueryListener = class {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-var __PRIVATE_AddedLimboDocument = class {
-	constructor(e) {
-		this.key = e;
-	}
-};
-var __PRIVATE_RemovedLimboDocument = class {
-	constructor(e) {
-		this.key = e;
-	}
-};
 /**
-* View is responsible for computing the final merged truth of what docs are in
-* a query. It gets notified of local and remote changes to docs, and applies
-* the query filters and limits to determine the most correct possible results.
-*/ var __PRIVATE_View = class {
-	constructor(e, t) {
-		this.query = e, this.Tl = t, this.Pl = null, this.hasCachedResults = false, this.current = false, this.Il = __PRIVATE_documentKeySet(), this.mutatedKeys = __PRIVATE_documentKeySet(), this.Rl = __PRIVATE_isPipeline(e) ? __PRIVATE_newPipelineComparator(e) : __PRIVATE_newQueryComparator(e), this.Al = new DocumentSet(this.Rl);
-	}
-	/**
-	* The set of remote documents that the server has told us belongs to the target associated with
-	* this view.
-	*/ get Vl() {
-		return this.Tl;
-	}
-	/**
-	* Iterates over a set of doc changes, applies the query limit, and computes
-	* what the new results should be, what the changes were, and whether we may
-	* need to go back to the local cache for more results. Does not make any
-	* changes to the view.
-	* @param docChanges - The doc changes to apply to this view.
-	* @param previousChanges - If this is being called with a refill, then start
-	*        with this set of docs and changes instead of the current view.
-	* @returns a new set of docs, changes, and refill flag.
-	*/ dl(e, t) {
-		const n = t ? t.fl : new __PRIVATE_DocumentChangeSet(), r = t ? t.Al : this.Al;
-		let i = t ? t.mutatedKeys : this.mutatedKeys, s = r, _ = false;
-		const [o, a] = this.ml(this.query, r);
-		e.inorderTraversal((e, t) => {
-			const u = r.get(e), c = __PRIVATE_queryOrPipelineMatches(this.query, t) ? t : null, l = !!u && this.mutatedKeys.has(u.key), E = !!c && (c.hasLocalMutations || this.mutatedKeys.has(c.key) && c.hasCommittedMutations);
-			let h = false;
-			if (u && c) u.data.isEqual(c.data) ? l !== E && (n.track({
-				type: 3,
-				doc: c
-			}), h = true) : this.pl(u, c) || (n.track({
-				type: 2,
-				doc: c
-			}), h = true, (o && this.Rl(c, o) > 0 || a && this.Rl(c, a) < 0) && (_ = true));
-			else !u && c ? (n.track({
-				type: 0,
-				doc: c
-			}), h = true) : u && !c && (n.track({
-				type: 1,
-				doc: u
-			}), h = true, (o || a) && (_ = true));
-			h && (c ? (s = s.add(c), i = E ? i.add(e) : i.delete(e)) : (s = s.delete(e), i = i.delete(e)));
-		});
-		const u = this.gl(this.query);
-		if (u) if (__PRIVATE_isPipeline(this.query)) {
-			const e = [];
-			s.forEach((t) => e.push(t));
-			const t = __PRIVATE_runPipeline(this.query, e);
-			let r = new DocumentSet(__PRIVATE_newPipelineComparator(this.query));
-			for (const e of t) r = r.add(e);
-			s.forEach((e) => {
-				r.has(e.key) || (i = i.delete(e.key), n.track({
-					type: 1,
-					doc: e
-				}));
-			}), s = r;
-		} else {
-			const e = this.yl(this.query);
-			for (; s.size > u;) {
-				const t = "F" === e ? s.last() : s.first();
-				s = s.delete(t.key), i = i.delete(t.key), n.track({
-					type: 1,
-					doc: t
-				});
-			}
-		}
-		return {
-			Al: s,
-			fl: n,
-			Xa: _,
-			mutatedKeys: i
-		};
-	}
-	gl(e) {
-		return __PRIVATE_isPipeline(e) ? __PRIVATE_getLastEffectiveLimit(e)?.limit : e.limit || void 0;
-	}
-	yl(e) {
-		if (__PRIVATE_isPipeline(e)) {
-			const t = __PRIVATE_getLastEffectiveLimit(e);
-			return t && t.limit < 0 ? "L" : "F";
-		}
-		return e.limitType;
-	}
-	ml(e, t) {
-		if (__PRIVATE_isPipeline(e)) {
-			const n = __PRIVATE_getLastEffectiveLimit(e)?.limit;
-			return [t.size === n ? t.last() : null, null];
-		}
-		return ["F" === e.limitType && t.size === this.gl(this.query) ? t.last() : null, "L" === e.limitType && t.size === this.gl(this.query) ? t.first() : null];
-	}
-	pl(e, t) {
-		return e.hasLocalMutations && t.hasCommittedMutations && !t.hasLocalMutations;
-	}
-	/**
-	* Updates the view with the given ViewDocumentChanges and optionally updates
-	* limbo docs and sync state from the provided target change.
-	* @param docChanges - The set of changes to make to the view's docs.
-	* @param limboResolutionEnabled - Whether to update limbo documents based on
-	*        this change.
-	* @param targetChange - A target change to apply for computing limbo docs and
-	*        sync state.
-	* @param targetIsPendingReset - Whether the target is pending to reset due to
-	*        existence filter mismatch. If not explicitly specified, it is treated
-	*        equivalently to `false`.
-	* @returns A new ViewChange with the given docs, changes, and sync state.
-	*/
-	applyChanges(e, t, n, r) {
-		const i = this.Al;
-		this.Al = e.Al, this.mutatedKeys = e.mutatedKeys;
-		const s = e.fl.Gc();
-		s.sort((e, t) => function __PRIVATE_compareChangeType(e, t) {
-			const order = (e) => {
-				switch (e) {
-					case 0: return 1;
-					case 2:
-					case 3: return 2;
-					case 1: return 0;
-					default: return ke(20277, { Bt: e });
-				}
-			};
-			return order(e) - order(t);
-		}(e.type, t.type) || this.Rl(e.doc, t.doc)), this.wl(n), r = r ?? false;
-		/**
-		* @license
-		* Copyright 2020 Google LLC
-		*
-		* Licensed under the Apache License, Version 2.0 (the "License");
-		* you may not use this file except in compliance with the License.
-		* You may obtain a copy of the License at
-		*
-		*   http://www.apache.org/licenses/LICENSE-2.0
-		*
-		* Unless required by applicable law or agreed to in writing, software
-		* distributed under the License is distributed on an "AS IS" BASIS,
-		* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-		* See the License for the specific language governing permissions and
-		* limitations under the License.
-		*/
-		const _ = t && !r ? this.bl() : [], o = 0 === this.Il.size && this.current && !r ? 1 : 0, a = o !== this.Pl;
-		if (this.Pl = o, 0 !== s.length || a) return {
-			snapshot: new ViewSnapshot(this.query, e.Al, i, s, e.mutatedKeys, 0 === o, a, false, !!n && n.resumeToken.approximateByteSize() > 0),
-			Sl: _
-		};
-		return { Sl: _ };
-	}
-	/**
-	* Applies an OnlineState change to the view, potentially generating a
-	* ViewChange if the view's syncState changes as a result.
-	*/ Zc(e) {
-		return this.current && "Offline" === e ? (this.current = false, this.applyChanges({
-			Al: this.Al,
-			fl: new __PRIVATE_DocumentChangeSet(),
-			mutatedKeys: this.mutatedKeys,
-			Xa: false
-		}, false)) : { Sl: [] };
-	}
-	/**
-	* Returns whether the doc for the given key should be in limbo.
-	*/ xl(e) {
-		return !this.Tl.has(e) && !!this.Al.has(e) && !this.Al.get(e).hasLocalMutations;
-	}
-	/**
-	* Updates syncedDocuments, current, and limbo docs based on the given change.
-	* Returns the list of changes to which docs are in limbo.
-	*/ wl(e) {
-		e && (e.addedDocuments.forEach((e) => this.Tl = this.Tl.add(e)), e.modifiedDocuments.forEach((e) => {}), e.removedDocuments.forEach((e) => this.Tl = this.Tl.delete(e)), this.current = e.current);
-	}
-	bl() {
-		if (!this.current) return [];
-		const e = this.Il;
-		this.Il = __PRIVATE_documentKeySet(), this.Al.forEach((e) => {
-			this.xl(e.key) && (this.Il = this.Il.add(e.key));
-		});
-		const t = [];
-		return e.forEach((e) => {
-			this.Il.has(e) || t.push(new __PRIVATE_RemovedLimboDocument(e));
-		}), this.Il.forEach((n) => {
-			e.has(n) || t.push(new __PRIVATE_AddedLimboDocument(n));
-		}), t;
-	}
-	/**
-	* Update the in-memory state of the current view with the state read from
-	* persistence.
-	*
-	* We update the query view whenever a client's primary status changes:
-	* - When a client transitions from primary to secondary, it can miss
-	*   LocalStorage updates and its query views may temporarily not be
-	*   synchronized with the state on disk.
-	* - For secondary to primary transitions, the client needs to update the list
-	*   of `syncedDocuments` since secondary clients update their query views
-	*   based purely on synthesized RemoteEvents.
-	*
-	* @param queryResult.documents - The documents that match the query according
-	* to the LocalStore.
-	* @param queryResult.remoteKeys - The keys of the documents that match the
-	* query according to the backend.
-	*
-	* @returns The ViewChange that resulted from this synchronization.
-	*/
-	vl(e) {
-		this.Tl = e.cu, this.Il = __PRIVATE_documentKeySet();
-		const t = this.dl(e.documents);
-		return this.applyChanges(t, true);
-	}
-	/**
-	* Returns a view snapshot as if this query was just listened to. Contains
-	* a document add for every existing document and the `fromCache` and
-	* `hasPendingWrites` status of the already established view.
-	*/
-	Dl() {
-		return ViewSnapshot.fromInitialDocuments(this.query, this.Al, this.mutatedKeys, 0 === this.Pl, this.hasCachedResults);
-	}
-};
+* @license
+* Copyright 2020 Google LLC
+*
+* Licensed under the Apache License, Version 2.0 (the "License");
+* you may not use this file except in compliance with the License.
+* You may obtain a copy of the License at
+*
+*   http://www.apache.org/licenses/LICENSE-2.0
+*
+* Unless required by applicable law or agreed to in writing, software
+* distributed under the License is distributed on an "AS IS" BASIS,
+* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+* See the License for the specific language governing permissions and
+* limitations under the License.
+*/
 var As = "SyncEngine";
-/**
-* QueryView contains all of the data that SyncEngine needs to keep track of for
-* a particular query.
-*/ var __PRIVATE_QueryView = class {
-	constructor(e, t, n) {
-		this.query = e, this.targetId = t, this.view = n;
-	}
-};
-/** Tracks a limbo resolution. */ var LimboResolution = class {
-	constructor(e) {
-		this.key = e, this.Cl = false;
-	}
-};
 /**
 * An implementation of `SyncEngine` coordinating with other parts of SDK.
 *
@@ -58896,67 +53732,6 @@ var As = "SyncEngine";
 		return true === this.ql;
 	}
 };
-/**
-* Initiates the new listen, resolves promise when listen enqueued to the
-* server. All the subsequent view snapshots or errors are sent to the
-* subscribed handlers. Returns the initial snapshot.
-*/
-async function __PRIVATE_syncEngineListen(e, t, n = true) {
-	const r = __PRIVATE_ensureWatchCallbacks(e);
-	let i;
-	const s = r.Ol.get(t);
-	return s ? (r.sharedClientState.addLocalQueryTarget(s.targetId), i = s.view.Dl()) : i = await __PRIVATE_allocateTargetAndMaybeListen(
-		r,
-		t,
-		n,
-		/** shouldInitializeView= */
-		true
-	), i;
-}
-/** Query has been listening to the cache, and tries to initiate the remote store listen */ async function __PRIVATE_triggerRemoteStoreListen(e, t) {
-	await __PRIVATE_allocateTargetAndMaybeListen(
-		__PRIVATE_ensureWatchCallbacks(e),
-		t,
-		/** shouldListenToRemote= */
-		true,
-		/** shouldInitializeView= */
-		false
-	);
-}
-async function __PRIVATE_allocateTargetAndMaybeListen(e, t, n, r) {
-	const i = await __PRIVATE_localStoreAllocateTarget(e.localStore, __PRIVATE_isPipeline(t) ? t : __PRIVATE_queryToTarget(t)), s = i.targetId, _ = e.sharedClientState.addLocalQueryTarget(s, n);
-	let o;
-	return r && (o = await __PRIVATE_initializeViewAndComputeSnapshot(e, t, s, "current" === _, i.resumeToken)), e.isPrimaryClient && n && __PRIVATE_remoteStoreListen(e.remoteStore, i), o;
-}
-/**
-* Registers a view for a previously unknown query and computes its initial
-* snapshot.
-*/ async function __PRIVATE_initializeViewAndComputeSnapshot(e, t, n, r, i) {
-	e.Kl = (t, n, r) => async function __PRIVATE_applyDocChanges(e, t, n, r) {
-		let i = t.view.dl(n);
-		i.Xa && (i = await __PRIVATE_localStoreExecuteQuery(e.localStore, t.query, false).then(({ documents: e }) => t.view.dl(e, i)));
-		const s = r && r.targetChanges.get(t.targetId), _ = r && null != r.targetMismatches.get(t.targetId), o = t.view.applyChanges(i, e.isPrimaryClient, s, _);
-		return __PRIVATE_updateTrackedLimbos(e, t.targetId, o.Sl), o.snapshot;
-	}(e, t, n, r);
-	const s = await __PRIVATE_localStoreExecuteQuery(e.localStore, t, true), _ = new __PRIVATE_View(t, s.cu), o = _.dl(s.documents), a = TargetChange.createSynthesizedTargetChangeForCurrentChange(n, r && "Offline" !== e.onlineState, i), u = _.applyChanges(o, e.isPrimaryClient, a);
-	__PRIVATE_updateTrackedLimbos(e, n, u.Sl);
-	const c = new __PRIVATE_QueryView(t, n, _);
-	return e.Ol.set(t, c), e.Ml.has(n) ? e.Ml.get(n).push(t) : e.Ml.set(n, [t]), u.snapshot;
-}
-/** Stops listening to the query. */ async function __PRIVATE_syncEngineUnlisten(e, t, n) {
-	const r = __PRIVATE_debugCast(e), i = r.Ol.get(t), s = r.Ml.get(i.targetId);
-	if (s.length > 1) return r.Ml.set(i.targetId, s.filter((e) => !__PRIVATE_queryOrPipelineEqual(e, t))), void r.Ol.delete(t);
-	if (r.isPrimaryClient) {
-		r.sharedClientState.removeLocalQueryTarget(i.targetId);
-		r.sharedClientState.isActiveQueryTarget(i.targetId) || await __PRIVATE_localStoreReleaseTarget(r.localStore, i.targetId, false).then(() => {
-			r.sharedClientState.clearQueryState(i.targetId), n && __PRIVATE_remoteStoreUnlisten(r.remoteStore, i.targetId), __PRIVATE_removeAndCleanupTarget(r, i.targetId);
-		}).catch(__PRIVATE_ignoreIfPrimaryLeaseLoss);
-	} else __PRIVATE_removeAndCleanupTarget(r, i.targetId), await __PRIVATE_localStoreReleaseTarget(r.localStore, i.targetId, true);
-}
-/** Unlistens to the remote store while still listening to the cache. */ async function __PRIVATE_triggerRemoteStoreUnlisten(e, t) {
-	const n = __PRIVATE_debugCast(e), r = n.Ol.get(t), i = n.Ml.get(r.targetId);
-	n.isPrimaryClient && 1 === i.length && (n.sharedClientState.removeLocalQueryTarget(r.targetId), __PRIVATE_remoteStoreUnlisten(n.remoteStore, r.targetId));
-}
 /**
 * Initiates the write of local mutation batch which involves adding the
 * writes to the mutation queue, notifying the remote store about new
@@ -59007,22 +53782,6 @@ async function __PRIVATE_allocateTargetAndMaybeListen(e, t, n, r) {
 	}
 }
 /**
-* Applies one remote event to the sync engine, notifying any views of the
-* changes, and releasing any pending mutation batches that would become
-* visible because of the snapshot version the remote event contains.
-*/ async function __PRIVATE_syncEngineApplyRemoteEvent(e, t) {
-	const n = __PRIVATE_debugCast(e);
-	try {
-		const e = await __PRIVATE_localStoreApplyRemoteEventToLocalCache(n.localStore, t);
-		t.targetChanges.forEach((e, t) => {
-			const r = n.Ll.get(t);
-			r && (__PRIVATE_hardAssert(e.addedDocuments.size + e.modifiedDocuments.size + e.removedDocuments.size <= 1, 22616), e.addedDocuments.size > 0 ? r.Cl = !0 : e.modifiedDocuments.size > 0 ? __PRIVATE_hardAssert(r.Cl, 14607) : e.removedDocuments.size > 0 && (__PRIVATE_hardAssert(r.Cl, 42227), r.Cl = !1));
-		}), await __PRIVATE_syncEngineEmitNewSnapsAndNotifyLocalStore(n, e, t);
-	} catch (e) {
-		await __PRIVATE_ignoreIfPrimaryLeaseLoss(e);
-	}
-}
-/**
 * Applies an OnlineState change to the sync engine and notifies any views of
 * the change.
 */ function __PRIVATE_syncEngineApplyOnlineStateChange(e, t, n) {
@@ -59041,27 +53800,6 @@ async function __PRIVATE_allocateTargetAndMaybeListen(e, t, n, r) {
 			}), r && __PRIVATE_raiseSnapshotsInSyncEvent(n);
 		}(r.eventManager, t), e.length && r.Fl.yr(e), r.onlineState = t, r.isPrimaryClient && r.sharedClientState.setOnlineState(t);
 	}
-}
-/**
-* Rejects the listen for the given targetID. This can be triggered by the
-* backend for any active target.
-*
-* @param syncEngine - The sync engine implementation.
-* @param targetId - The targetID corresponds to one previously initiated by the
-* user as part of TargetData passed to listen() on RemoteStore.
-* @param err - A description of the condition that has forced the rejection.
-* Nearly always this will be an indication that the user is no longer
-* authorized to see the data matching the target.
-*/ async function __PRIVATE_syncEngineRejectListen(e, t, n) {
-	const r = __PRIVATE_debugCast(e);
-	r.sharedClientState.updateQueryState(t, "rejected", n);
-	const i = r.Ll.get(t), s = i && i.key;
-	if (s) {
-		let e = new SortedMap(Ee.comparator);
-		e = e.insert(s, MutableDocument.newNoDocument(s, SnapshotVersion.min()));
-		const n = __PRIVATE_documentKeySet().add(s);
-		await __PRIVATE_syncEngineApplyRemoteEvent(r, new RemoteEvent(SnapshotVersion.min(), /* @__PURE__ */ new Map(), new SortedMap(__PRIVATE_primitiveComparator), e, __PRIVATE_mutableDocumentMap(), n)), r.Bl = r.Bl.remove(s), r.Ll.delete(t), __PRIVATE_pumpEnqueuedLimboResolutions(r);
-	} else await __PRIVATE_localStoreReleaseTarget(r.localStore, t, false).then(() => __PRIVATE_removeAndCleanupTarget(r, t, n)).catch(__PRIVATE_ignoreIfPrimaryLeaseLoss);
 }
 async function __PRIVATE_syncEngineApplySuccessfulWrite(e, t) {
 	const n = __PRIVATE_debugCast(e), r = t.batch.batchId;
@@ -59101,44 +53839,6 @@ async function __PRIVATE_syncEngineRejectFailedWrite(e, t, n) {
 	if (i) {
 		const e = i.get(t);
 		e && (n ? e.reject(n) : e.resolve(), i = i.remove(t)), r.Ul[r.currentUser.toKey()] = i;
-	}
-}
-function __PRIVATE_removeAndCleanupTarget(e, t, n = null) {
-	e.sharedClientState.removeLocalQueryTarget(t);
-	for (const r of e.Ml.get(t)) e.Ol.delete(r), n && e.Fl.Wl(r, n);
-	if (e.Ml.delete(t), e.isPrimaryClient) e.$l.mo(t).forEach((t) => {
-		e.$l.containsKey(t) || __PRIVATE_removeLimboTarget(e, t);
-	});
-}
-function __PRIVATE_removeLimboTarget(e, t) {
-	e.Nl.delete(t.path.canonicalString());
-	const n = e.Bl.get(t);
-	null !== n && (__PRIVATE_remoteStoreUnlisten(e.remoteStore, n), e.Bl = e.Bl.remove(t), e.Ll.delete(n), __PRIVATE_pumpEnqueuedLimboResolutions(e));
-}
-function __PRIVATE_updateTrackedLimbos(e, t, n) {
-	for (const r of n) if (r instanceof __PRIVATE_AddedLimboDocument) e.$l.addReference(r.key, t), __PRIVATE_trackLimboChange(e, r);
-	else if (r instanceof __PRIVATE_RemovedLimboDocument) {
-		_t(As, "Document no longer in limbo: " + r.key), e.$l.removeReference(r.key, t);
-		e.$l.containsKey(r.key) || __PRIVATE_removeLimboTarget(e, r.key);
-	} else ke(19791, { Gl: r });
-}
-function __PRIVATE_trackLimboChange(e, t) {
-	const n = t.key, r = n.path.canonicalString();
-	e.Bl.get(n) || e.Nl.has(r) || (_t(As, "New document in limbo: " + n), e.Nl.add(r), __PRIVATE_pumpEnqueuedLimboResolutions(e));
-}
-/**
-* Starts listens for documents in limbo that are enqueued for resolution,
-* subject to a maximum number of concurrent resolutions.
-*
-* Without bounding the number of concurrent resolutions, the server can fail
-* with "resource exhausted" errors which can lead to pathological client
-* behavior as seen in https://github.com/firebase/firebase-js-sdk/issues/2683.
-*/ function __PRIVATE_pumpEnqueuedLimboResolutions(e) {
-	for (; e.Nl.size > 0 && e.Bl.size < e.maxConcurrentLimboResolutions;) {
-		const t = e.Nl.values().next().value;
-		e.Nl.delete(t);
-		const n = new Ee(be.fromString(t)), r = e.Ql.next();
-		e.Ll.set(r, new LimboResolution(n)), e.Bl = e.Bl.insert(n, r), __PRIVATE_remoteStoreListen(e.remoteStore, new TargetData(__PRIVATE_queryToTarget(tt(n.path)), r, "TargetPurposeLimboResolution", __PRIVATE_ListenSequence.Lr));
 	}
 }
 async function __PRIVATE_syncEngineEmitNewSnapsAndNotifyLocalStore(e, t, n) {
@@ -59185,158 +53885,6 @@ async function __PRIVATE_syncEngineHandleCredentialChange(e, t) {
 			}), e.kl.clear();
 		}(n, "'waitForPendingWrites' promise is rejected due to a user change."), n.sharedClientState.handleUserChange(t, e.removedBatchIds, e.addedBatchIds), await __PRIVATE_syncEngineEmitNewSnapsAndNotifyLocalStore(n, e.ou);
 	}
-}
-function __PRIVATE_syncEngineGetRemoteKeysForTarget(e, t) {
-	const n = __PRIVATE_debugCast(e), r = n.Ll.get(t);
-	if (r && r.Cl) return __PRIVATE_documentKeySet().add(r.key);
-	{
-		let e = __PRIVATE_documentKeySet();
-		const r = n.Ml.get(t);
-		if (!r) return e;
-		for (const t of r ?? []) {
-			const r = n.Ol.get(t);
-			e = e.unionWith(r.view.Vl);
-		}
-		return e;
-	}
-}
-/**
-* Reconcile the list of synced documents in an existing view with those
-* from persistence.
-*/ async function __PRIVATE_synchronizeViewAndComputeSnapshot(e, t) {
-	const n = __PRIVATE_debugCast(e), r = await __PRIVATE_localStoreExecuteQuery(n.localStore, t.query, true), i = t.view.vl(r);
-	return n.isPrimaryClient && __PRIVATE_updateTrackedLimbos(n, t.targetId, i.Sl), i;
-}
-/**
-* Retrieves newly changed documents from remote document cache and raises
-* snapshots if needed.
-*/
-async function __PRIVATE_syncEngineSynchronizeWithChangedDocuments(e, t) {
-	const n = __PRIVATE_debugCast(e);
-	return __PRIVATE_localStoreGetNewDocumentChanges(n.localStore, t).then((e) => __PRIVATE_syncEngineEmitNewSnapsAndNotifyLocalStore(n, e));
-}
-/** Applies a mutation state to an existing batch.  */
-async function __PRIVATE_syncEngineApplyBatchState(e, t, n, r) {
-	const i = __PRIVATE_debugCast(e), s = await function __PRIVATE_localStoreLookupMutationDocuments(e, t) {
-		const n = __PRIVATE_debugCast(e), r = __PRIVATE_debugCast(n.mutationQueue);
-		return n.persistence.runTransaction("Lookup mutation documents", "readonly", (e) => r.rs(e, t).next((t) => t ? n.localDocuments.getDocuments(e, t) : PersistencePromise.resolve(null)));
-	}(i.localStore, t);
-	null !== s ? ("pending" === n ? await __PRIVATE_fillWritePipeline(i.remoteStore) : "acknowledged" === n || "rejected" === n ? (__PRIVATE_processUserCallback(i, t, r || null), __PRIVATE_triggerPendingWritesCallbacks(i, t), function __PRIVATE_localStoreRemoveCachedMutationBatchMetadata(e, t) {
-		__PRIVATE_debugCast(__PRIVATE_debugCast(e).mutationQueue).cs(t);
-	}(i.localStore, t)) : ke(6720, "Unknown batchState", { jl: n }), await __PRIVATE_syncEngineEmitNewSnapsAndNotifyLocalStore(i, s)) : _t(As, "Cannot apply mutation batch with id: " + t);
-}
-/** Applies a query target change from a different tab. */
-async function __PRIVATE_syncEngineApplyPrimaryState(e, t) {
-	const n = __PRIVATE_debugCast(e);
-	if (__PRIVATE_ensureWatchCallbacks(n), __PRIVATE_syncEngineEnsureWriteCallbacks(n), true === t && true !== n.ql) {
-		const t = await __PRIVATE_synchronizeQueryViewsAndRaiseSnapshots(n, n.sharedClientState.getAllActiveQueryTargets().toArray());
-		n.ql = true, await __PRIVATE_remoteStoreApplyPrimaryState(n.remoteStore, true);
-		for (const e of t) __PRIVATE_remoteStoreListen(n.remoteStore, e);
-	} else if (false === t && false !== n.ql) {
-		const e = [];
-		let t = Promise.resolve();
-		n.Ml.forEach((r, i) => {
-			n.sharedClientState.isLocalQueryTarget(i) ? e.push(i) : t = t.then(() => (__PRIVATE_removeAndCleanupTarget(n, i), __PRIVATE_localStoreReleaseTarget(n.localStore, i, true))), __PRIVATE_remoteStoreUnlisten(n.remoteStore, i);
-		}), await t, await __PRIVATE_synchronizeQueryViewsAndRaiseSnapshots(n, e), function __PRIVATE_resetLimboDocuments(e) {
-			const t = __PRIVATE_debugCast(e);
-			t.Ll.forEach((e, n) => {
-				__PRIVATE_remoteStoreUnlisten(t.remoteStore, n);
-			}), t.$l.po(), t.Ll = /* @__PURE__ */ new Map(), t.Bl = new SortedMap(Ee.comparator);
-		}(n), n.ql = false, await __PRIVATE_remoteStoreApplyPrimaryState(n.remoteStore, false);
-	}
-}
-async function __PRIVATE_synchronizeQueryViewsAndRaiseSnapshots(e, t, n) {
-	const r = __PRIVATE_debugCast(e), i = [], s = [];
-	for (const e of t) {
-		let t;
-		const n = r.Ml.get(e);
-		if (n && 0 !== n.length) {
-			t = await __PRIVATE_localStoreAllocateTarget(r.localStore, __PRIVATE_isPipeline(n[0]) ? n[0] : __PRIVATE_queryToTarget(n[0]));
-			for (const e of n) {
-				const n = await __PRIVATE_synchronizeViewAndComputeSnapshot(r, r.Ol.get(e));
-				n.snapshot && s.push(n.snapshot);
-			}
-		} else {
-			const n = await __PRIVATE_localStoreGetCachedTarget(r.localStore, e);
-			t = await __PRIVATE_localStoreAllocateTarget(r.localStore, n), await __PRIVATE_initializeViewAndComputeSnapshot(r, __PRIVATE_synthesizeTargetToQuery(n), e, false, t.resumeToken);
-		}
-		i.push(t);
-	}
-	return r.Fl.yr(s), i;
-}
-/**
-* Creates a `Query` object from the specified `Target`. There is no way to
-* obtain the original `Query`, so we synthesize a `Query` from the `Target`
-* object.
-*
-* The synthesized result might be different from the original `Query`, but
-* since the synthesized `Query` should return the same results as the
-* original one (only the presentation of results might differ), the potential
-* difference will not cause issues.
-*/
-function __PRIVATE_synthesizeTargetToQuery(e) {
-	return __PRIVATE_targetIsPipelineTarget(e) ? e : __PRIVATE_newQuery(e.path, e.collectionGroup, e.orderBy, e.filters, e.limit, "F", e.startAt, e.endAt);
-}
-/** Returns the IDs of the clients that are currently active. */
-function __PRIVATE_syncEngineGetActiveClients(e) {
-	return function __PRIVATE_localStoreGetActiveClients(e) {
-		return __PRIVATE_debugCast(__PRIVATE_debugCast(e).persistence).La();
-	}(__PRIVATE_debugCast(e).localStore);
-}
-/** Applies a query target change from a different tab. */
-async function __PRIVATE_syncEngineApplyTargetState(e, t, n, r) {
-	const i = __PRIVATE_debugCast(e);
-	if (i.ql) return void _t(As, "Ignoring unexpected query state notification.");
-	const s = i.Ml.get(t);
-	if (s && s.length > 0) switch (n) {
-		case "current":
-		case "not-current": {
-			let e;
-			if (__PRIVATE_isPipeline(s[0])) switch (getPipelineSourceType(s[0])) {
-				case "collection_group":
-				case "collection":
-					e = await __PRIVATE_localStoreGetNewDocumentChanges(i.localStore, getPipelineCollectionId(s[0]));
-					break;
-				case "documents":
-					e = await function __PRIVATE_localStoreGetDocuments(e, t) {
-						const n = __PRIVATE_debugCast(e), r = __PRIVATE_documentKeySet(...getPipelineDocuments(t).map((e) => Ee.fromPath(e)));
-						return n.persistence.runTransaction("Get documents for pipeline", "readonly", (e) => n.su.getEntries(e, r)).then((e) => e);
-					}(i.localStore, s[0]);
-					break;
-				default: ot(""), e = documentMap();
-			}
-			else e = await __PRIVATE_localStoreGetNewDocumentChanges(i.localStore, function __PRIVATE_queryCollectionGroup(e) {
-				return e.collectionGroup || (e.path.length % 2 == 1 ? e.path.lastSegment() : e.path.get(e.path.length - 2));
-			}(s[0]));
-			const r = RemoteEvent.createSynthesizedRemoteEventForCurrentChange(t, "current" === n, ByteString.EMPTY_BYTE_STRING);
-			await __PRIVATE_syncEngineEmitNewSnapsAndNotifyLocalStore(i, e, r);
-			break;
-		}
-		case "rejected":
-			await __PRIVATE_localStoreReleaseTarget(i.localStore, t, true), __PRIVATE_removeAndCleanupTarget(i, t, r);
-			break;
-		default: ke(64155, n);
-	}
-}
-/** Adds or removes Watch targets for queries from different tabs. */ async function __PRIVATE_syncEngineApplyActiveTargetsChange(e, t, n) {
-	const r = __PRIVATE_ensureWatchCallbacks(e);
-	if (r.ql) {
-		for (const e of t) {
-			if (r.Ml.has(e) && r.sharedClientState.isActiveQueryTarget(e)) {
-				_t(As, "Adding an already active target " + e);
-				continue;
-			}
-			const t = await __PRIVATE_localStoreGetCachedTarget(r.localStore, e), n = await __PRIVATE_localStoreAllocateTarget(r.localStore, t);
-			await __PRIVATE_initializeViewAndComputeSnapshot(r, __PRIVATE_synthesizeTargetToQuery(t), n.targetId, false, n.resumeToken), __PRIVATE_remoteStoreListen(r.remoteStore, n);
-		}
-		for (const e of n) r.Ml.has(e) && await __PRIVATE_localStoreReleaseTarget(r.localStore, e, false).then(() => {
-			__PRIVATE_remoteStoreUnlisten(r.remoteStore, e), __PRIVATE_removeAndCleanupTarget(r, e);
-		}).catch(__PRIVATE_ignoreIfPrimaryLeaseLoss);
-	}
-}
-function __PRIVATE_ensureWatchCallbacks(e) {
-	const t = __PRIVATE_debugCast(e);
-	return t.remoteStore.remoteSyncer.applyRemoteEvent = __PRIVATE_syncEngineApplyRemoteEvent.bind(null, t), t.remoteStore.remoteSyncer.getRemoteKeysForTarget = __PRIVATE_syncEngineGetRemoteKeysForTarget.bind(null, t), t.remoteStore.remoteSyncer.rejectListen = __PRIVATE_syncEngineRejectListen.bind(null, t), t.Fl.yr = __PRIVATE_eventManagerOnWatchChange.bind(null, t.eventManager), t.Fl.Wl = __PRIVATE_eventManagerOnWatchError.bind(null, t.eventManager), t;
 }
 function __PRIVATE_syncEngineEnsureWriteCallbacks(e) {
 	const t = __PRIVATE_debugCast(e);
@@ -59396,64 +53944,6 @@ var Qe = class extends Fe {
 	Hl(e) {
 		const t = void 0 !== this.cacheSizeBytes ? LruParams.withCacheSize(this.cacheSizeBytes) : LruParams.DEFAULT;
 		return new __PRIVATE_MemoryPersistence((e) => __PRIVATE_MemoryLruDelegate.Jo(e, t), this.serializer);
-	}
-};
-/**
-* Provides all components needed for Firestore with IndexedDB persistence.
-*/ var De = class extends Fe {
-	constructor(e, t, n) {
-		super(), this.Xl = e, this.cacheSizeBytes = t, this.forceOwnership = n, this.kind = "persistent", this.synchronizeTabs = false;
-	}
-	async initialize(e) {
-		await super.initialize(e), await this.Xl.initialize(this, e), await __PRIVATE_syncEngineEnsureWriteCallbacks(this.Xl.syncEngine), await __PRIVATE_fillWritePipeline(this.Xl.remoteStore), await this.persistence.ma(() => (this.gcScheduler && !this.gcScheduler.started && this.gcScheduler.start(), this.indexBackfillerScheduler && !this.indexBackfillerScheduler.started && this.indexBackfillerScheduler.start(), Promise.resolve()));
-	}
-	Jl(e) {
-		return __PRIVATE_newLocalStore(this.persistence, new __PRIVATE_QueryEngine(), e.initialUser, this.serializer);
-	}
-	Yl(e, t) {
-		return new __PRIVATE_LruScheduler(this.persistence.referenceDelegate.garbageCollector, e.asyncQueue, t);
-	}
-	Zl(e, t) {
-		const n = new __PRIVATE_IndexBackfiller(t, this.persistence);
-		return new __PRIVATE_IndexBackfillerScheduler(e.asyncQueue, n);
-	}
-	Hl(e) {
-		const t = __PRIVATE_indexedDbStoragePrefix(e.databaseInfo.databaseId, e.databaseInfo.persistenceKey), n = void 0 !== this.cacheSizeBytes ? LruParams.withCacheSize(this.cacheSizeBytes) : LruParams.DEFAULT;
-		return new __PRIVATE_IndexedDbPersistence(this.synchronizeTabs, t, e.clientId, n, e.asyncQueue, __PRIVATE_getWindow(), getDocument(), this.serializer, this.sharedClientState, !!this.forceOwnership);
-	}
-	zl(e) {
-		return new __PRIVATE_MemorySharedClientState();
-	}
-};
-/**
-* Provides all components needed for Firestore with multi-tab IndexedDB
-* persistence.
-*
-* In the legacy client, this provider is used to provide both multi-tab and
-* non-multi-tab persistence since we cannot tell at build time whether
-* `synchronizeTabs` will be enabled.
-*/ var xe = class extends De {
-	constructor(e, t) {
-		super(e, t, false), this.Xl = e, this.cacheSizeBytes = t, this.synchronizeTabs = true;
-	}
-	async initialize(e) {
-		await super.initialize(e);
-		const t = this.Xl.syncEngine;
-		this.sharedClientState instanceof __PRIVATE_WebStorageSharedClientState && (this.sharedClientState.syncEngine = {
-			$c: __PRIVATE_syncEngineApplyBatchState.bind(null, t),
-			Uc: __PRIVATE_syncEngineApplyTargetState.bind(null, t),
-			kc: __PRIVATE_syncEngineApplyActiveTargetsChange.bind(null, t),
-			La: __PRIVATE_syncEngineGetActiveClients.bind(null, t),
-			Lc: __PRIVATE_syncEngineSynchronizeWithChangedDocuments.bind(null, t)
-		}, await this.sharedClientState.start()), await this.persistence.ma(async (e) => {
-			await __PRIVATE_syncEngineApplyPrimaryState(this.Xl.syncEngine, e), this.gcScheduler && (e && !this.gcScheduler.started ? this.gcScheduler.start() : e || this.gcScheduler.stop()), this.indexBackfillerScheduler && (e && !this.indexBackfillerScheduler.started ? this.indexBackfillerScheduler.start() : e || this.indexBackfillerScheduler.stop());
-		});
-	}
-	zl(e) {
-		const t = __PRIVATE_getWindow();
-		if (!__PRIVATE_WebStorageSharedClientState.En(t)) throw new J(K.UNIMPLEMENTED, "IndexedDB persistence is only available on platforms that support LocalStorage.");
-		const n = __PRIVATE_indexedDbStoragePrefix(e.databaseInfo.databaseId, e.databaseInfo.persistenceKey);
-		return new __PRIVATE_WebStorageSharedClientState(t, e.asyncQueue, n, e.clientId, e.initialUser);
 	}
 };
 /**
@@ -59633,54 +54123,8 @@ async function __PRIVATE_setOnlineComponentProvider(e, t) {
 async function __PRIVATE_ensureOnlineComponents(e) {
 	return e._onlineComponents || (e._uninitializedComponentsProvider ? (_t(Vs, "Using user provided OnlineComponentProvider"), await __PRIVATE_setOnlineComponentProvider(e, e._uninitializedComponentsProvider._online)) : (_t(Vs, "Using default OnlineComponentProvider"), await __PRIVATE_setOnlineComponentProvider(e, new Se()))), e._onlineComponents;
 }
-function __PRIVATE_getPersistence(e) {
-	return __PRIVATE_ensureOfflineComponents(e).then((e) => e.persistence);
-}
-function __PRIVATE_getRemoteStore(e) {
-	return __PRIVATE_ensureOnlineComponents(e).then((e) => e.remoteStore);
-}
 function __PRIVATE_getSyncEngine(e) {
 	return __PRIVATE_ensureOnlineComponents(e).then((e) => e.syncEngine);
-}
-async function __PRIVATE_getEventManager(e) {
-	const t = await __PRIVATE_ensureOnlineComponents(e), n = t.eventManager;
-	return n.onListen = __PRIVATE_syncEngineListen.bind(null, t.syncEngine), n.onUnlisten = __PRIVATE_syncEngineUnlisten.bind(null, t.syncEngine), n.onFirstRemoteStoreListen = __PRIVATE_triggerRemoteStoreListen.bind(null, t.syncEngine), n.onLastRemoteStoreUnlisten = __PRIVATE_triggerRemoteStoreUnlisten.bind(null, t.syncEngine), n;
-}
-/** Enables the network connection and re-enqueues all pending operations. */ function __PRIVATE_firestoreClientEnableNetwork(e) {
-	return e.asyncQueue.enqueue(async () => {
-		const t = await __PRIVATE_getPersistence(e), n = await __PRIVATE_getRemoteStore(e);
-		return t.setNetworkEnabled(true), function __PRIVATE_remoteStoreEnableNetwork(e) {
-			const t = __PRIVATE_debugCast(e);
-			return t.vu.delete(0), __PRIVATE_enableNetworkInternal(t);
-		}(n);
-	});
-}
-/**
-* Returns a Promise that resolves when all writes that were pending at the time
-* this method was called received server acknowledgement. An acknowledgement
-* can be either acceptance or rejection.
-*/ function nt(e, t, n, r) {
-	const i = new __PRIVATE_AsyncObserver(r), s = new __PRIVATE_QueryListener(t, i, n);
-	return e.asyncQueue.enqueueAndForget(async () => __PRIVATE_eventManagerListen(await __PRIVATE_getEventManager(e), s)), () => {
-		i.Lu(), e.asyncQueue.enqueueAndForget(async () => __PRIVATE_eventManagerUnlisten(await __PRIVATE_getEventManager(e), s));
-	};
-}
-function Ue(e, t, n = {}) {
-	const r = new __PRIVATE_Deferred();
-	return e.asyncQueue.enqueueAndForget(async () => function __PRIVATE_readDocumentViaSnapshotListener(e, t, n, r, i) {
-		const s = new __PRIVATE_AsyncObserver({
-			next: (o) => {
-				s.Lu(), t.enqueueAndForget(() => __PRIVATE_eventManagerUnlisten(e, _));
-				const a = o.docs.has(n);
-				!a && o.fromCache ? i.reject(new J(K.UNAVAILABLE, "Failed to get document because the client is offline.")) : a && o.fromCache && r && "server" === r.source ? i.reject(new J(K.UNAVAILABLE, "Failed to get document from server. (However, this document does exist in the local cache. Run again without setting source to \"server\" to retrieve the cached document.)")) : i.resolve(o);
-			},
-			error: (e) => i.reject(e)
-		}), _ = new __PRIVATE_QueryListener(tt(n.path), s, {
-			includeMetadataChanges: true,
-			waitForSyncWhenOnline: true
-		});
-		return __PRIVATE_eventManagerListen(e, _);
-	}(await __PRIVATE_getEventManager(e), e.asyncQueue, t, n, r)), r.promise;
 }
 function He(e, t) {
 	const n = new __PRIVATE_Deferred();
@@ -59817,17 +54261,6 @@ var ds = class QueryDocumentSnapshot extends fe {
 	}
 };
 /**
-* A `QueryDocumentSnapshot` contains data read from a document in your
-* Firestore database as part of a query. The document is guaranteed to exist
-* and its data can be extracted with `.data()` or `.get(<field>)` to get a
-* specific field.
-*
-* A `QueryDocumentSnapshot` offers the same API surface as a
-* `DocumentSnapshot`. Since query results contain only existing documents, the
-* `exists` property will always be true and `data()` will never return
-* 'undefined'.
-*/
-/**
 * @license
 * Copyright 2020 Google LLC
 *
@@ -59843,106 +54276,6 @@ var ds = class QueryDocumentSnapshot extends fe {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-/**
-* Converts Firestore's internal types to the JavaScript types that we expose
-* to the user.
-*
-* @internal
-*/
-var AbstractUserDataWriter = class {
-	convertValue(e, t = "none") {
-		switch (__PRIVATE_typeOrder(e)) {
-			case 0: return null;
-			case 2: return e.booleanValue;
-			case 3:
-				if ("mapValue" in e) {
-					if (__PRIVATE_isInt32Value(e)) return this.convertToInt32Value(e.mapValue);
-					if (__PRIVATE_isDecimal128Value(e)) return this.convertToDecimal128Value(e.mapValue);
-				}
-				return __PRIVATE_normalizeNumber(e.integerValue || e.doubleValue);
-			case 4: return this.convertTimestamp(e.timestampValue);
-			case 6: return this.convertServerTimestamp(e, t);
-			case 7: return e.stringValue;
-			case 8: return "bytesValue" in e ? this.convertBytes(__PRIVATE_normalizeByteString(e.bytesValue)) : this.convertToBytesWithSubtype(e.mapValue);
-			case 9: return this.convertReference(e.referenceValue);
-			case 11: return this.convertGeoPoint(e.geoPointValue);
-			case 13: return this.convertArray(e.arrayValue, t);
-			case 15: return this.convertObject(e.mapValue, t);
-			case 14: return this.convertVectorValue(e.mapValue);
-			case 12: return this.convertToRegexValue(e.mapValue);
-			case 10: return this.convertToBsonObjectId(e.mapValue);
-			case 5: return this.convertToBsonTimestamp(e.mapValue);
-			case 16: return MaxKey.instance();
-			case 1: return MinKey.instance();
-			default: throw ke(62114, { value: e });
-		}
-	}
-	convertObject(e, t) {
-		return this.convertObjectMap(e.fields, t);
-	}
-	/**
-	* @internal
-	*/ convertObjectMap(e, t = "none") {
-		const n = {};
-		return forEach(e, (e, r) => {
-			n[e] = this.convertValue(r, t);
-		}), n;
-	}
-	/**
-	* @internal
-	*/ convertVectorValue(e) {
-		return new VectorValue(e.fields?.[gn].arrayValue?.values?.map((e) => __PRIVATE_normalizeNumber(e.doubleValue)));
-	}
-	convertToBsonObjectId(e) {
-		return new BsonObjectId(e.fields?.[Dn]?.stringValue ?? "");
-	}
-	convertToBytesWithSubtype(e) {
-		const n = (e.fields?.[Bn])?.bytesValue;
-		if (!n) throw new Error("Received incorrect bytesValue for Bytes with subtype");
-		const r = __PRIVATE_normalizeByteString(n).toUint8Array();
-		if (0 === r.length) throw new Error("Received empty bytesValue for Bytes with subtype");
-		const i = r[0], s = r.slice(1);
-		return new Bytes(ByteString.fromUint8Array(s), i);
-	}
-	convertToBsonTimestamp(e) {
-		const t = e.fields?.[On];
-		return new BsonTimestamp(Number(t?.mapValue?.fields?.[Mn]?.integerValue), Number(t?.mapValue?.fields?.[Nn]?.integerValue));
-	}
-	convertToRegexValue(e) {
-		return new RegexValue(e.fields?.[Sn]?.mapValue?.fields?.[xn]?.stringValue ?? "", e.fields?.[Sn]?.mapValue?.fields?.[vn]?.stringValue ?? "");
-	}
-	convertToInt32Value(e) {
-		return new Int32Value(Number(e.fields?.[Cn]?.integerValue));
-	}
-	convertToDecimal128Value(e) {
-		return new Decimal128Value(e.fields?.[Fn]?.stringValue ?? "");
-	}
-	convertGeoPoint(e) {
-		return new GeoPoint(__PRIVATE_normalizeNumber(e.latitude), __PRIVATE_normalizeNumber(e.longitude));
-	}
-	convertArray(e, t) {
-		return (e.values || []).map((e) => this.convertValue(e, t));
-	}
-	convertServerTimestamp(e, t) {
-		switch (t) {
-			case "previous":
-				const n = __PRIVATE_getPreviousValue(e);
-				return null == n ? null : this.convertValue(n, t);
-			case "estimate": return this.convertTimestamp(__PRIVATE_getLocalWriteTime(e));
-			default: return null;
-		}
-	}
-	convertTimestamp(e) {
-		const t = __PRIVATE_normalizeTimestamp(e);
-		return new Timestamp(t.seconds, t.nanos);
-	}
-	convertDocumentKey(e, t) {
-		const n = be.fromString(e);
-		__PRIVATE_hardAssert(__PRIVATE_isValidResourceName(n), 9688, { name: e });
-		const r = new DatabaseId(n.get(1), n.get(3)), i = new Ee(n.popFirst(5));
-		return r.isEqual(t) || __PRIVATE_logError(`A document reference to ${i} refers to a different database (${r.projectId}/${r.database}), which is not supported. It will be treated as a reference in the current database (${t.projectId}/${t.database}) instead.`), i;
-	}
-};
 /**
 * @license
 * Copyright 2020 Google LLC
@@ -60194,14 +54527,6 @@ function __PRIVATE_configureFirestore(e) {
 	}(e._componentsProvider));
 }
 /**
-* Re-enables use of the network for this {@link Firestore} instance after a prior
-* call to {@link disableNetwork}.
-*
-* @returns A `Promise` that is resolved once the network has been enabled.
-*/ function enableNetwork(e) {
-	return __PRIVATE_firestoreClientEnableNetwork(ha(e = ua(e, fa)));
-}
-/**
 * @license
 * Copyright 2024 Google LLC
 *
@@ -60216,18 +54541,7 @@ function __PRIVATE_configureFirestore(e) {
 * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 * See the License for the specific language governing permissions and
 * limitations under the License.
-*/ var pa = class extends AbstractUserDataWriter {
-	constructor(e) {
-		super(), this.firestore = e;
-	}
-	convertBytes(e) {
-		return new Bytes(e);
-	}
-	convertReference(e) {
-		const t = this.convertDocumentKey(e, this.firestore._databaseId);
-		return new ta(this.firestore, null, t);
-	}
-};
+*/
 /**
 * @license
 * Copyright 2025 Google LLC
@@ -60550,9 +54864,7 @@ function __PRIVATE_resultChangeType(e) {
 * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 * See the License for the specific language governing permissions and
 * limitations under the License.
-*/ function __PRIVATE_validateHasExplicitOrderByForLimitToLast(e) {
-	if ("L" === e.limitType && 0 === e.explicitOrderBy.length) throw new J(K.UNIMPLEMENTED, "limitToLast() queries require specifying at least one orderBy() clause");
-}
+*/
 /**
 * @license
 * Copyright 2022 Google LLC
@@ -60584,38 +54896,23 @@ function __PRIVATE_resultChangeType(e) {
 * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 * See the License for the specific language governing permissions and
 * limitations under the License.
-*/ function __PRIVATE_isPartialObserver(e) {
-	/**
-	* Returns true if obj is an object and contains at least one of the specified
-	* methods.
-	*/
-	return function __PRIVATE_implementsAnyMethods(e, t) {
-		if ("object" != typeof e || null === e) return false;
-		const n = e;
-		for (const e of t) if (e in n && "function" == typeof n[e]) return true;
-		return false;
-	}(e, [
-		"next",
-		"error",
-		"complete"
-	]);
-	/**
-	* @license
-	* Copyright 2022 Google LLC
-	*
-	* Licensed under the Apache License, Version 2.0 (the "License");
-	* you may not use this file except in compliance with the License.
-	* You may obtain a copy of the License at
-	*
-	*   http://www.apache.org/licenses/LICENSE-2.0
-	*
-	* Unless required by applicable law or agreed to in writing, software
-	* distributed under the License is distributed on an "AS IS" BASIS,
-	* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-	* See the License for the specific language governing permissions and
-	* limitations under the License.
-	*/
-}
+*/
+/**
+* @license
+* Copyright 2022 Google LLC
+*
+* Licensed under the Apache License, Version 2.0 (the "License");
+* you may not use this file except in compliance with the License.
+* You may obtain a copy of the License at
+*
+*   http://www.apache.org/licenses/LICENSE-2.0
+*
+* Unless required by applicable law or agreed to in writing, software
+* distributed under the License is distributed on an "AS IS" BASIS,
+* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+* See the License for the specific language governing permissions and
+* limitations under the License.
+*/
 /**
 * @license
 * Copyright 2023 Google LLC
@@ -60640,66 +54937,11 @@ var __PRIVATE_MemoryLocalCacheImpl = class {
 		return { kind: this.kind };
 	}
 };
-var __PRIVATE_PersistentLocalCacheImpl = class {
-	constructor(e) {
-		let t;
-		this.kind = "persistent", e?.tabManager ? (e.tabManager._initialize(e), t = e.tabManager) : (t = persistentSingleTabManager(void 0), t._initialize(e)), this._onlineComponentProvider = t._onlineComponentProvider, this._offlineComponentProvider = t._offlineComponentProvider;
-	}
-	toJSON() {
-		return { kind: this.kind };
-	}
-};
 /**
 * Creates an instance of `MemoryLocalCache`. The instance can be set to
 * `FirestoreSettings.cache` to tell the SDK which cache layer to use.
 */ function memoryLocalCache(e) {
 	return new __PRIVATE_MemoryLocalCacheImpl(e);
-}
-/**
-* Creates an instance of `PersistentLocalCache`. The instance can be set to
-* `FirestoreSettings.cache` to tell the SDK which cache layer to use.
-*
-* Persistent cache cannot be used in a Node.js environment.
-*/ function persistentLocalCache(e) {
-	return new __PRIVATE_PersistentLocalCacheImpl(e);
-}
-var __PRIVATE_SingleTabManagerImpl = class {
-	constructor(e) {
-		this.forceOwnership = e, this.kind = "persistentSingleTab";
-	}
-	toJSON() {
-		return { kind: this.kind };
-	}
-	/**
-	* @internal
-	*/ _initialize(e) {
-		this._onlineComponentProvider = Se.provider, this._offlineComponentProvider = { build: (t) => new De(t, e?.cacheSizeBytes, this.forceOwnership) };
-	}
-};
-var __PRIVATE_MultiTabManagerImpl = class {
-	constructor() {
-		this.kind = "PersistentMultipleTab";
-	}
-	toJSON() {
-		return { kind: this.kind };
-	}
-	/**
-	* @internal
-	*/ _initialize(e) {
-		this._onlineComponentProvider = Se.provider, this._offlineComponentProvider = { build: (t) => new xe(t, e?.cacheSizeBytes) };
-	}
-};
-/**
-* Creates an instance of `PersistentSingleTabManager`.
-*
-* @param settings - Configures the created tab manager.
-*/ function persistentSingleTabManager(e) {
-	return new __PRIVATE_SingleTabManagerImpl(e?.forceOwnership);
-}
-/**
-* Creates an instance of `PersistentMultipleTabManager`.
-*/ function persistentMultipleTabManager() {
-	return new __PRIVATE_MultiTabManagerImpl();
 }
 /**
 * @license
@@ -60781,74 +55023,10 @@ var __PRIVATE_MultiTabManagerImpl = class {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-/**
-* Reads the document referred to by this `DocumentReference`.
-*
-* Note: `getDoc()` attempts to provide up-to-date data when possible by waiting
-* for data from the server, but it may return cached data or fail if you are
-* offline and the server cannot be reached. To specify this behavior, invoke
-* {@link getDocFromCache} or {@link getDocFromServer}.
-*
-* @param reference - The reference of the document to fetch.
-* @returns A `Promise` that resolves with a `DocumentSnapshot` containing the
-* document contents.
-*/ function getDoc(e) {
-	e = ua(e, ta);
-	const t = ua(e.firestore, fa);
-	return Ue(ha(t), e._key).then((n) => __PRIVATE_convertToDocSnapshot(t, e, n));
-}
-/**
-* Reads the document referred to by this `DocumentReference` from the server.
-* Returns an error if the network is not available.
-*
-* @returns A `Promise` that resolves with a `DocumentSnapshot` containing the
-* document contents.
-*/ function getDocFromServer(e) {
-	e = ua(e, ta);
-	const t = ua(e.firestore, fa);
-	return Ue(ha(t), e._key, { source: "server" }).then((n) => __PRIVATE_convertToDocSnapshot(t, e, n));
-}
 function setDoc(e, t, n) {
 	e = ua(e, ta);
 	const r = ua(e.firestore, fa), s = qe(e.converter, t, n);
 	return executeWrite(r, [Be(da(r), "setDoc", e._key, s, null !== e.converter, n).toMutation(e._key, Me.none())]);
-}
-function onSnapshot(e, ...t) {
-	e = getModularInstance(e);
-	let n = {
-		includeMetadataChanges: false,
-		source: "default"
-	}, r = 0;
-	"object" != typeof t[r] || __PRIVATE_isPartialObserver(t[r]) || (n = t[r++]);
-	const s = {
-		includeMetadataChanges: n.includeMetadataChanges,
-		source: n.source
-	};
-	if (__PRIVATE_isPartialObserver(t[r])) {
-		const e = t[r];
-		t[r] = e.next?.bind(e), t[r + 1] = e.error?.bind(e), t[r + 2] = e.complete?.bind(e);
-	}
-	let a, o, i;
-	if (e instanceof ta) o = ua(e.firestore, fa), i = tt(e._key.path), a = {
-		next: (n) => {
-			t[r] && t[r](__PRIVATE_convertToDocSnapshot(o, e, n));
-		},
-		error: t[r + 1],
-		complete: t[r + 2]
-	};
-	else {
-		const n = ua(e, ie);
-		o = ua(n.firestore, fa), i = n._query;
-		const s = new pa(o);
-		a = {
-			next: (e) => {
-				t[r] && t[r](new Xe(o, s, n, e));
-			},
-			error: t[r + 1],
-			complete: t[r + 2]
-		}, __PRIVATE_validateHasExplicitOrderByForLimitToLast(e._query);
-	}
-	return nt(ha(o), i, s, a);
 }
 /**
 * @license
@@ -60871,13 +55049,6 @@ function onSnapshot(e, ...t) {
 * @internal
 */ function executeWrite(e, t) {
 	return He(ha(e), t);
-}
-/**
-* Converts a {@link ViewSnapshot} that contains the single document specified by `ref`
-* to a {@link DocumentSnapshot}.
-*/ function __PRIVATE_convertToDocSnapshot(e, t, n) {
-	const r = n.docs.get(t._key);
-	return new Ge(e, new pa(e), t._key, r, new Je(n.hasPendingWrites, n.fromCache), t.converter);
 }
 /**
 * @license
@@ -60974,15 +55145,7 @@ var firebase_applet_config_default = {
 // src/lib/firebase.ts
 var app = initializeApp(firebase_applet_config_default);
 function createFirestoreInstance() {
-	if (typeof window !== "undefined" && "indexedDB" in window) try {
-		return initializeFirestore(app, {
-			experimentalForceLongPolling: true,
-			ignoreUndefinedProperties: true,
-			localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-		}, firebase_applet_config_default.firestoreDatabaseId);
-	} catch {}
 	return initializeFirestore(app, {
-		experimentalForceLongPolling: true,
 		ignoreUndefinedProperties: true,
 		localCache: memoryLocalCache()
 	}, firebase_applet_config_default.firestoreDatabaseId);
@@ -60990,7 +55153,6 @@ function createFirestoreInstance() {
 var db = createFirestoreInstance();
 var auth = getAuth(app);
 var DAY_ORDER_DOC_PATH = "settings/dayOrder";
-var APP_UPDATE_DOC_PATH = "settings/appUpdate";
 function handleFirestoreError(error, operationType, path) {
 	const errInfo = {
 		error: error instanceof Error ? error.message : String(error),
@@ -61014,18 +55176,13 @@ function handleFirestoreError(error, operationType, path) {
 async function testConnection() {
 	if (typeof navigator !== "undefined" && navigator.onLine === false) return;
 	try {
-		await getDocFromServer(Ye(db, "settings", "dayOrder"));
-	} catch (error) {
-		if ((error instanceof Error ? error.message : String(error)).includes("the client is offline")) console.error("Please check your Firebase configuration.");
-	}
-}
-testConnection();
-async function reconnectFirestoreNetwork() {
-	if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+		if (typeof window !== "undefined" && window.localStorage.getItem("24s20-day-order-config")) return;
+	} catch {}
 	try {
-		await enableNetwork(db);
+		await fetchDayOrderConfigFromCloud();
 	} catch {}
 }
+testConnection();
 function subscribeAuthState(callback) {
 	return onAuthStateChanged(auth, callback);
 }
@@ -61040,47 +55197,126 @@ async function signOutAdmin() {
 async function checkIsCloudAdmin(user) {
 	if (!user || !user.emailVerified) return false;
 	if (user.email?.toLowerCase() === "anchalsen82@gmail.com".toLowerCase()) return true;
+	if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
 	const path = `admins/${user.uid}`;
 	try {
-		return (await getDoc(Ye(db, "admins", user.uid))).exists();
+		const idToken = await user.getIdToken();
+		const restUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(firebase_applet_config_default.projectId)}/databases/${encodeURIComponent(firebase_applet_config_default.firestoreDatabaseId)}/documents/admins/${encodeURIComponent(user.uid)}?key=${encodeURIComponent(firebase_applet_config_default.apiKey)}`;
+		const res = await fetch(restUrl, {
+			cache: "no-store",
+			headers: {
+				Authorization: `Bearer ${idToken}`,
+				"Cache-Control": "no-cache, no-store, must-revalidate"
+			}
+		});
+		if (res.ok) return true;
+		if (res.status === 403 || res.status === 404) return false;
+		return false;
 	} catch (error) {
 		const msg = error instanceof Error ? error.message : String(error);
-		if (msg.includes("permission-denied") || msg.includes("Missing or insufficient permissions")) return false;
 		console.warn(`Could not verify admin membership at ${path}:`, msg);
 		return false;
 	}
 }
-/**
-* Live-subscribes to the shared non-PII /settings/dayOrder document so every user
-* immediately receives Admin updates. Falls back silently to cached localStorage offline.
-*/
-function subscribeDayOrderConfig(onUpdate, onError) {
-	return onSnapshot(Ye(db, "settings", "dayOrder"), (snap) => {
-		if (!snap.exists()) {
-			onUpdate(null);
-			return;
-		}
-		const data = snap.data();
-		let updatedAtIso = null;
-		if (data.updatedAt && typeof data.updatedAt === "object" && "toDate" in data.updatedAt) try {
-			updatedAtIso = data.updatedAt.toDate().toISOString();
-		} catch {
-			updatedAtIso = null;
-		}
-		onUpdate({
-			config: sanitizeDayOrderConfig(data),
-			updatedAtIso,
-			updatedBy: typeof data.updatedBy === "string" ? data.updatedBy : null
+function decodeFirestoreRestValue(val) {
+	if (!val || typeof val !== "object") return null;
+	if ("nullValue" in val) return null;
+	if ("booleanValue" in val) return Boolean(val.booleanValue);
+	if ("integerValue" in val) return Number(val.integerValue);
+	if ("doubleValue" in val) return Number(val.doubleValue);
+	if ("timestampValue" in val) return val.timestampValue ?? null;
+	if ("stringValue" in val) return val.stringValue ?? "";
+	if ("arrayValue" in val) return (val.arrayValue?.values ?? []).map(decodeFirestoreRestValue);
+	if ("mapValue" in val) {
+		const out = {};
+		for (const [k, v] of Object.entries(val.mapValue?.fields ?? {})) out[k] = decodeFirestoreRestValue(v);
+		return out;
+	}
+	return null;
+}
+function parseRestDayOrderPayload(raw) {
+	if (!raw || typeof raw !== "object") return null;
+	const fields = raw.fields;
+	if (!fields || typeof fields !== "object") return null;
+	const data = {};
+	for (const [k, v] of Object.entries(fields)) data[k] = decodeFirestoreRestValue(v);
+	const updatedAtIso = typeof data.updatedAt === "string" && data.updatedAt.trim() ? data.updatedAt : null;
+	return {
+		config: sanitizeDayOrderConfig(data),
+		updatedAtIso,
+		updatedBy: typeof data.updatedBy === "string" ? data.updatedBy : null
+	};
+}
+/** Fetches shared /settings/dayOrder via direct Firestore REST API (no Watch stream assertions). */
+async function fetchDayOrderConfigFromCloud() {
+	if (typeof navigator !== "undefined" && navigator.onLine === false) return null;
+	const controller = new AbortController();
+	const timer = typeof window !== "undefined" ? window.setTimeout(() => controller.abort(), 5e3) : null;
+	try {
+		const restUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(firebase_applet_config_default.projectId)}/databases/${encodeURIComponent(firebase_applet_config_default.firestoreDatabaseId)}/documents/settings/dayOrder?key=${encodeURIComponent(firebase_applet_config_default.apiKey)}`;
+		const res = await fetch(restUrl, {
+			cache: "no-store",
+			signal: controller.signal,
+			headers: {
+				"Cache-Control": "no-cache, no-store, must-revalidate",
+				Pragma: "no-cache"
+			}
 		});
-	}, (error) => {
-		const msg = error instanceof Error ? error.message : String(error);
-		if (msg.includes("unavailable") || msg.includes("offline")) return;
-		try {
-			handleFirestoreError(error, "get", DAY_ORDER_DOC_PATH);
-		} catch (wrapped) {
-			onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-		}
-	});
+		if (res.status === 404) return {
+			exists: false,
+			payload: null
+		};
+		if (!res.ok) return null;
+		return {
+			exists: true,
+			payload: parseRestDayOrderPayload(await res.json())
+		};
+	} catch {
+		return null;
+	} finally {
+		if (timer !== null && typeof window !== "undefined") window.clearTimeout(timer);
+	}
+}
+/**
+* Syncs the shared non-PII /settings/dayOrder document via abortable REST requests on boot,
+* visibility/focus, reconnect, and periodic online intervals (never opens a Watch stream).
+*/
+function subscribeDayOrderConfig(onUpdate, _onError) {
+	let active = true;
+	let lastSignature = "";
+	const poll = () => {
+		if (!active || typeof navigator !== "undefined" && navigator.onLine === false) return;
+		fetchDayOrderConfigFromCloud().then((result) => {
+			if (!active || !result) return;
+			if (!result.exists) {
+				if (lastSignature !== "__missing__") {
+					lastSignature = "__missing__";
+					onUpdate(null);
+				}
+				return;
+			}
+			if (!result.payload) return;
+			const sig = `${result.payload.updatedAtIso ?? ""}:${JSON.stringify(result.payload.config)}`;
+			if (sig === lastSignature) return;
+			lastSignature = sig;
+			onUpdate(result.payload);
+		});
+	};
+	const onVisible = () => {
+		if (document.visibilityState === "visible") poll();
+	};
+	poll();
+	window.addEventListener("focus", onVisible);
+	window.addEventListener("online", poll);
+	document.addEventListener("visibilitychange", onVisible);
+	const intervalId = window.setInterval(poll, 6e4);
+	return () => {
+		active = false;
+		window.removeEventListener("focus", onVisible);
+		window.removeEventListener("online", poll);
+		document.removeEventListener("visibilitychange", onVisible);
+		window.clearInterval(intervalId);
+	};
 }
 /**
 * Saves sanitized Continuous Day Order configuration to Firestore (/settings/dayOrder).
@@ -61110,57 +55346,7 @@ async function saveDayOrderConfigToCloud(config) {
 		handleFirestoreError(error, "write", DAY_ORDER_DOC_PATH);
 	}
 }
-/**
-* Live-subscribes to the shared non-PII /settings/appUpdate document so every student
-* automatically detects new APK releases when opening the app.
-*/
-function subscribeAppUpdateConfig(onUpdate, onError) {
-	return onSnapshot(Ye(db, "settings", "appUpdate"), (snap) => {
-		if (!snap.exists()) {
-			onUpdate(null);
-			return;
-		}
-		const data = snap.data();
-		let updatedAtIso = null;
-		if (data.updatedAt && typeof data.updatedAt === "object" && "toDate" in data.updatedAt) try {
-			updatedAtIso = data.updatedAt.toDate().toISOString();
-		} catch {
-			updatedAtIso = null;
-		}
-		onUpdate({
-			config: sanitizeAppUpdateConfig(data),
-			updatedAtIso,
-			updatedBy: typeof data.updatedBy === "string" ? data.updatedBy : null
-		});
-	}, (error) => {
-		const msg = error instanceof Error ? error.message : String(error);
-		if (msg.includes("unavailable") || msg.includes("offline")) return;
-		try {
-			handleFirestoreError(error, "get", APP_UPDATE_DOC_PATH);
-		} catch (wrapped) {
-			onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-		}
-	});
-}
 var PUBLISHED_VERSION_DOC_PATH = "settings/publishedVersion";
-function parseRemotePublishedVersion(raw) {
-	if (!raw || typeof raw !== "object") return null;
-	const data = raw;
-	if (typeof data.buildId !== "string" || !data.buildId.trim()) return null;
-	let updatedAtIso = null;
-	if (data.updatedAt && typeof data.updatedAt === "object" && "toDate" in data.updatedAt) try {
-		updatedAtIso = data.updatedAt.toDate().toISOString();
-	} catch {
-		updatedAtIso = null;
-	}
-	return {
-		buildId: data.buildId.trim().slice(0, 80),
-		versionName: typeof data.versionName === "string" && data.versionName.trim() ? data.versionName.trim().slice(0, 40) : "1.0.0",
-		builtAt: typeof data.builtAt === "string" ? data.builtAt.slice(0, 64) : "",
-		updatedAtIso,
-		updatedBy: typeof data.updatedBy === "string" ? data.updatedBy : null
-	};
-}
 function parseRestPublishedVersion(raw) {
 	if (!raw || typeof raw !== "object") return null;
 	const fields = raw.fields;
@@ -61184,30 +55370,41 @@ async function fetchPublishedVersionFromCloud() {
 		const restUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(firebase_applet_config_default.projectId)}/databases/${encodeURIComponent(firebase_applet_config_default.firestoreDatabaseId)}/documents/settings/publishedVersion?key=${encodeURIComponent(firebase_applet_config_default.apiKey)}`;
 		const res = await fetch(restUrl, {
 			cache: "no-store",
-			signal: controller.signal
+			signal: controller.signal,
+			headers: {
+				"Cache-Control": "no-cache, no-store, must-revalidate",
+				Pragma: "no-cache"
+			}
 		});
 		if (res.ok) return parseRestPublishedVersion(await res.json());
 		if (res.status === 404) return null;
 	} catch {} finally {
 		if (timer !== null && typeof window !== "undefined") window.clearTimeout(timer);
 	}
-	try {
-		const snap = await getDoc(Ye(db, "settings", "publishedVersion"));
-		if (!snap.exists()) return null;
-		return parseRemotePublishedVersion(snap.data());
-	} catch {
-		return null;
-	}
+	return null;
 }
-/** Live-subscribes to /settings/publishedVersion so open apps lock immediately on new publishes. */
+/**
+* REST-based watcher for /settings/publishedVersion.
+* Avoids Firestore Watch streams (which trigger SDK 13.5.0 ID ca9/b815 assertions) while
+* keeping live version enforcement active via fetchPublishedVersionFromCloud().
+*/
 function subscribePublishedVersion(onUpdate) {
-	return onSnapshot(Ye(db, "settings", "publishedVersion"), (snap) => {
-		if (!snap.exists()) {
-			onUpdate(null);
-			return;
-		}
-		onUpdate(parseRemotePublishedVersion(snap.data()));
-	}, () => {});
+	let active = true;
+	let lastBuildId = null;
+	const check = () => {
+		if (!active || typeof navigator !== "undefined" && navigator.onLine === false) return;
+		fetchPublishedVersionFromCloud().then((remote) => {
+			if (!active || !remote) return;
+			if (remote.buildId !== lastBuildId) {
+				lastBuildId = remote.buildId;
+				onUpdate(remote);
+			}
+		});
+	};
+	check();
+	return () => {
+		active = false;
+	};
 }
 /**
 * Automatically publishes the running build version to Firestore (/settings/publishedVersion)
@@ -61350,7 +55547,6 @@ async function loadAllOfflineRecords() {
 }
 // src/lib/pendingUpdate.ts
 var PENDING_UPDATE_STORAGE_KEY = "klu-time-pending-update-v1";
-var SW_UPDATE_PLACEHOLDER_VERSION = "sw-pending-update";
 function isValidStatus(value) {
 	return value === "pending" || value === "updating" || value === "failed";
 }
@@ -61376,7 +55572,9 @@ function sanitizePendingUpdate(raw) {
 		detectedAt: typeof item.detectedAt === "string" && item.detectedAt.trim() ? item.detectedAt : (/* @__PURE__ */ new Date()).toISOString(),
 		lastAttemptAt: typeof item.lastAttemptAt === "string" ? item.lastAttemptAt : null,
 		attemptCount: typeof item.attemptCount === "number" && Number.isFinite(item.attemptCount) && item.attemptCount >= 0 ? Math.floor(item.attemptCount) : 0,
-		lastError: typeof item.lastError === "string" && item.lastError.trim() ? item.lastError.trim() : null
+		lastError: typeof item.lastError === "string" && item.lastError.trim() ? item.lastError.trim() : null,
+		userInitiated: Boolean(item.userInitiated),
+		initiatedFromBuildId: typeof item.initiatedFromBuildId === "string" && item.initiatedFromBuildId.trim() ? item.initiatedFromBuildId.trim() : null
 	};
 }
 /**
@@ -61442,67 +55640,325 @@ function isSamePendingTarget(existing, kind, targetVersion, targetVersionCode) {
 	if (kind === "native") return existing.targetVersionCode === targetVersionCode;
 	return existing.targetVersion === targetVersion;
 }
+var REQUIRED_VERSION_STORAGE_KEY = "klu-time-required-version-v1";
+function compareSemverStrings(aRaw, bRaw) {
+	const parse = (v) => v.trim().replace(/^v/i, "").split(".").map((part) => {
+		const m = part.match(/^\d+/);
+		return m ? Number(m[0]) : 0;
+	});
+	const a = parse(aRaw);
+	const b = parse(bRaw);
+	const len = Math.max(a.length, b.length);
+	for (let i = 0; i < len; i++) {
+		const av = a[i] ?? 0;
+		const bv = b[i] ?? 0;
+		if (av !== bv) return av < bv ? -1 : 1;
+	}
+	return 0;
+}
+function sanitizeRequiredVersion(raw) {
+	if (!raw || typeof raw !== "object") return null;
+	const r = raw;
+	if (typeof r.versionName !== "string" || !r.versionName.trim()) return null;
+	const versionName = r.versionName.trim().replace(/^v/i, "");
+	if (!versionName || versionName.toLowerCase() === "latest") return null;
+	const versionCode = typeof r.versionCode === "number" && Number.isFinite(r.versionCode) && r.versionCode > 0 ? Math.round(r.versionCode) : void 0;
+	const source = r.source === "appUpdate" || r.source === "origin" || r.source === "firestore" ? r.source : "firestore";
+	return {
+		versionName,
+		...versionCode !== void 0 ? { versionCode } : {},
+		buildId: typeof r.buildId === "string" ? r.buildId.trim() : "",
+		builtAt: typeof r.builtAt === "string" ? r.builtAt : "",
+		source,
+		updatedAt: typeof r.updatedAt === "string" && r.updatedAt ? r.updatedAt : (/* @__PURE__ */ new Date()).toISOString()
+	};
+}
+/** Returns whichever required version record is strictly higher (never downgrades). */
+function pickHigherRequiredVersion(a, b) {
+	if (!a) return b;
+	if (!b) return a;
+	const cmp = compareSemverStrings(a.versionName, b.versionName);
+	if (cmp > 0) return a;
+	if (cmp < 0) return b;
+	const codeA = a.versionCode ?? 0;
+	const codeB = b.versionCode ?? 0;
+	if (codeA !== codeB) return codeA > codeB ? a : b;
+	const msA = a.builtAt ? Date.parse(a.builtAt) || 0 : 0;
+	const msB = b.builtAt ? Date.parse(b.builtAt) || 0 : 0;
+	if (msA !== msB) return msA > msB ? a : b;
+	return b.buildId && b.buildId !== "dev" ? b : a;
+}
+var REQUIRED_VERSION_COOKIE_NAME = "klu_req_ver";
+var REQUIRED_VERSION_CACHE_NAME = "klu-time-lock-v1";
+var REQUIRED_VERSION_CACHE_URL = "/__klu_required_version__";
+var COOKIE_MAX_AGE_SECONDS = 31536e3;
+function encodeCookieValue(record) {
+	return encodeURIComponent(JSON.stringify({
+		v: record.versionName,
+		c: record.versionCode ?? 0,
+		b: record.buildId,
+		t: record.builtAt,
+		s: record.source
+	}));
+}
+function readRequiredVersionCookie() {
+	if (typeof document === "undefined" || !document.cookie) return null;
+	try {
+		const parts = document.cookie.split(";");
+		for (const part of parts) {
+			const idx = part.indexOf("=");
+			if (idx === -1) continue;
+			if (part.slice(0, idx).trim() !== "klu_req_ver") continue;
+			const raw = decodeURIComponent(part.slice(idx + 1).trim());
+			const parsed = JSON.parse(raw);
+			return sanitizeRequiredVersion({
+				versionName: parsed.v,
+				versionCode: parsed.c && parsed.c > 0 ? parsed.c : void 0,
+				buildId: parsed.b || "",
+				builtAt: parsed.t || "",
+				source: parsed.s || "firestore",
+				updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+			});
+		}
+		return null;
+	} catch {
+		return null;
+	}
+}
+function writeRequiredVersionCookie(record) {
+	if (typeof document === "undefined") return;
+	try {
+		if (!record) {
+			document.cookie = `${REQUIRED_VERSION_COOKIE_NAME}=; Max-Age=0; Path=/; SameSite=Lax`;
+			return;
+		}
+		const encoded = encodeCookieValue(record);
+		if (encoded.length < 3500) document.cookie = `${REQUIRED_VERSION_COOKIE_NAME}=${encoded}; Max-Age=${COOKIE_MAX_AGE_SECONDS}; Path=/; SameSite=Lax`;
+	} catch {}
+}
+async function readRequiredVersionCache() {
+	if (typeof window === "undefined" || !("caches" in window)) return null;
+	try {
+		const res = await (await window.caches.open(REQUIRED_VERSION_CACHE_NAME)).match(REQUIRED_VERSION_CACHE_URL);
+		if (!res) return null;
+		return sanitizeRequiredVersion(await res.json());
+	} catch {
+		return null;
+	}
+}
+var cacheWriteEpoch = 0;
+async function writeRequiredVersionCache(record) {
+	if (typeof window === "undefined" || !("caches" in window)) return;
+	const epoch = ++cacheWriteEpoch;
+	try {
+		if (!record) {
+			await window.caches.delete(REQUIRED_VERSION_CACHE_NAME);
+			return;
+		}
+		const cache = await window.caches.open(REQUIRED_VERSION_CACHE_NAME);
+		if (epoch !== cacheWriteEpoch) return;
+		const response = new Response(JSON.stringify(record), { headers: { "Content-Type": "application/json" } });
+		await cache.put(REQUIRED_VERSION_CACHE_URL, response);
+		if (epoch !== cacheWriteEpoch) await window.caches.delete(REQUIRED_VERSION_CACHE_NAME);
+	} catch {}
+}
+function loadRequiredVersion() {
+	if (typeof window === "undefined") return null;
+	let fromStorage = null;
+	try {
+		const raw = window.localStorage.getItem(REQUIRED_VERSION_STORAGE_KEY);
+		if (raw) fromStorage = sanitizeRequiredVersion(JSON.parse(raw));
+	} catch {
+		fromStorage = null;
+	}
+	const fromCookie = readRequiredVersionCookie();
+	return pickHigherRequiredVersion(fromStorage, fromCookie);
+}
+/** Re-writes the known required version to all persistent client stores (never downgrades). */
+function reassertRequiredVersionLock(record) {
+	if (typeof window === "undefined") return;
+	try {
+		window.localStorage.setItem(REQUIRED_VERSION_STORAGE_KEY, JSON.stringify(record));
+	} catch {}
+	writeRequiredVersionCookie(record);
+	saveOfflineRecord("requiredVersion", record);
+	writeRequiredVersionCache(record);
+}
+function saveRequiredVersionMonotonic(candidate) {
+	const winner = pickHigherRequiredVersion(loadRequiredVersion(), candidate) ?? candidate;
+	reassertRequiredVersionLock(winner);
+	return winner;
+}
+function clearRequiredVersionRecord() {
+	if (typeof window === "undefined") return;
+	try {
+		window.localStorage.removeItem(REQUIRED_VERSION_STORAGE_KEY);
+	} catch {}
+	writeRequiredVersionCookie(null);
+	saveOfflineRecord("requiredVersion", null);
+	writeRequiredVersionCache(null);
+}
+async function hydrateRequiredVersionFromIdb() {
+	const local = loadRequiredVersion();
+	try {
+		const [idbRaw, cacheRecord] = await Promise.all([loadOfflineRecord("requiredVersion"), readRequiredVersionCache()]);
+		const merged = pickHigherRequiredVersion(pickHigherRequiredVersion(local, sanitizeRequiredVersion(idbRaw)), cacheRecord);
+		if (merged && typeof window !== "undefined") reassertRequiredVersionLock(merged);
+		return merged;
+	} catch {
+		return local;
+	}
+}
+function isWebBuildOutdatedByRequired(currentVersionName, currentBuildId, currentBuildTime, required) {
+	if (!required || currentBuildId === "dev") return false;
+	const cmp = compareSemverStrings(currentVersionName, required.versionName);
+	if (cmp < 0) return true;
+	if (cmp > 0) return false;
+	if (required.buildId && required.buildId !== "dev" && currentBuildId !== required.buildId) {
+		if (required.builtAt && currentBuildTime) {
+			const reqMs = Date.parse(required.builtAt);
+			const curMs = Date.parse(currentBuildTime);
+			if (Number.isFinite(reqMs) && Number.isFinite(curMs) && reqMs !== curMs) return reqMs > curMs;
+		}
+		return true;
+	}
+	return false;
+}
+var VERIFIED_BUILD_STORAGE_KEY = "klu-time-verified-build-v1";
+function sanitizeVerifiedBuild(raw) {
+	if (!raw || typeof raw !== "object") return null;
+	const r = raw;
+	const buildId = typeof r.buildId === "string" ? r.buildId.trim() : "";
+	const versionName = typeof r.versionName === "string" ? r.versionName.trim().replace(/^v/i, "") : "";
+	if (!buildId || buildId === "dev" || !versionName) return null;
+	return {
+		buildId,
+		versionName,
+		builtAt: typeof r.builtAt === "string" ? r.builtAt : "",
+		verifiedAt: typeof r.verifiedAt === "string" && r.verifiedAt ? r.verifiedAt : (/* @__PURE__ */ new Date()).toISOString()
+	};
+}
+function loadVerifiedBuild() {
+	if (typeof window === "undefined") return null;
+	try {
+		const raw = window.localStorage.getItem(VERIFIED_BUILD_STORAGE_KEY);
+		if (!raw) return null;
+		return sanitizeVerifiedBuild(JSON.parse(raw));
+	} catch {
+		return null;
+	}
+}
+function saveVerifiedBuild(record) {
+	if (typeof window === "undefined") return;
+	try {
+		if (!record) window.localStorage.removeItem(VERIFIED_BUILD_STORAGE_KEY);
+		else window.localStorage.setItem(VERIFIED_BUILD_STORAGE_KEY, JSON.stringify(record));
+	} catch {}
+	saveOfflineRecord("verifiedBuild", record);
+}
+async function hydrateVerifiedBuildFromIdb() {
+	const local = loadVerifiedBuild();
+	try {
+		const idbRecord = sanitizeVerifiedBuild(await loadOfflineRecord("verifiedBuild"));
+		if (local && idbRecord) return Date.parse(local.verifiedAt) >= Date.parse(idbRecord.verifiedAt) ? local : idbRecord;
+		return local || idbRecord;
+	} catch {
+		return local;
+	}
+}
 // src/hooks/useMandatoryUpdate.ts
 var STALE_ATTEMPT_ERROR = "The previous update did not finish loading. Check your connection and tap Retry Update.";
 var DEFAULT_WEB_RETRY_ERROR = "Update failed. Check your connection and tap Retry Update.";
 var OFFLINE_PENDING_MESSAGE = "You're offline. Connect to Wi-Fi or mobile data to download and install the required update.";
-function remoteToManifest(remote) {
-	if (!remote || !remote.buildId || remote.buildId === "dev") return null;
-	return {
-		buildId: remote.buildId,
-		versionName: remote.versionName || "latest",
-		builtAt: remote.builtAt || remote.updatedAtIso || "",
-		source: "firestore"
-	};
-}
+var UNVERIFIED_VERSION_MESSAGE = "Could not verify the latest version of KLU Time. Connect to Wi-Fi or mobile data and tap Retry Update.";
 function isPreviewOrLocalHost() {
 	if (typeof window === "undefined") return true;
 	const host = window.location.hostname.toLowerCase();
 	return host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0" || host.startsWith("ais-dev-");
 }
-function normalizeInitialPending() {
-	const stored = loadPendingUpdate();
-	if (!stored) return null;
-	const isNative = isNativeAndroid();
-	if (stored.kind === "web") {
-		if (isNative) return null;
-		if (stored.targetVersion !== "sw-pending-update" && isRunningBuildVerified("1.0.4-my0ah3r0", stored.targetVersion)) {
-			if (stored.status === "updating") {
-				const verifying = {
-					...stored,
-					status: "pending",
-					currentVersion: CURRENT_BUILD_ID,
-					lastError: null
-				};
-				savePendingUpdate(verifying);
-				return verifying;
-			}
-			return stored;
-		}
-		if (stored.status === "updating") {
-			const failed = {
-				...stored,
-				status: "failed",
-				currentVersion: CURRENT_BUILD_ID,
-				lastError: stored.lastError || STALE_ATTEMPT_ERROR
-			};
-			savePendingUpdate(failed);
-			return failed;
-		}
-		return stored;
-	}
-	if (!isNative) return null;
+function loadInitialRequiredVersion() {
+	let result = loadRequiredVersion();
+	if (!isNativeAndroid()) return result;
 	const installed = getNativeAppInfo();
-	if (stored.targetVersionCode !== void 0 && installed.versionCode >= stored.targetVersionCode) {
+	if (installed.requiredVersionName || installed.requiredVersionCode && installed.requiredVersionCode > 0) {
+		const infoRec = {
+			versionName: installed.requiredVersionName || result?.versionName || "1.0.0",
+			...installed.requiredVersionCode && installed.requiredVersionCode > 0 ? { versionCode: installed.requiredVersionCode } : {},
+			buildId: result?.buildId || "",
+			builtAt: result?.builtAt || "",
+			source: "firestore",
+			updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+		};
+		result = pickHigherRequiredVersion(result, infoRec);
+	}
+	const fromNative = getNativeRequiredVersion();
+	if (!fromNative) return result;
+	const nativeRec = {
+		versionName: fromNative.versionName || result?.versionName || "1.0.0",
+		...fromNative.versionCode > 0 ? { versionCode: fromNative.versionCode } : {},
+		buildId: fromNative.buildId || result?.buildId || "",
+		builtAt: fromNative.builtAt || result?.builtAt || "",
+		source: "firestore",
+		updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+	};
+	return pickHigherRequiredVersion(result, nativeRec);
+}
+function normalizeInitialPending(initialRequired) {
+	const stored = loadPendingUpdate();
+	if (initialRequired && isWebBuildOutdatedByRequired("1.0.36", "1.0.36-my1le0zz", "2026-12-24T13:23:22.127Z", initialRequired)) {
+		if (stored?.kind === "web") {
+			const merged = {
+				...stored,
+				status: stored.status === "updating" ? "failed" : stored.status,
+				currentVersion: CURRENT_BUILD_ID,
+				versionName: compareVersionNames(stored.versionName || "0.0.0", initialRequired.versionName) < 0 ? initialRequired.versionName : stored.versionName,
+				targetVersion: stored.targetVersion === "sw-pending-update" && initialRequired.buildId ? initialRequired.buildId : stored.targetVersion,
+				lastError: stored.status === "updating" ? stored.lastError || STALE_ATTEMPT_ERROR : stored.lastError,
+				userInitiated: false,
+				initiatedFromBuildId: null
+			};
+			savePendingUpdate(merged);
+			return merged;
+		}
+		const synthesized = {
+			kind: "web",
+			status: "pending",
+			currentVersion: CURRENT_BUILD_ID,
+			targetVersion: initialRequired.buildId || `v${initialRequired.versionName}`,
+			versionName: initialRequired.versionName,
+			builtAt: initialRequired.builtAt,
+			detectedAt: initialRequired.updatedAt,
+			lastAttemptAt: null,
+			attemptCount: 0,
+			lastError: null,
+			userInitiated: false,
+			initiatedFromBuildId: null
+		};
+		savePendingUpdate(synthesized);
+		return synthesized;
+	}
+	if (!stored || stored.kind !== "web") return null;
+	if (stored.targetVersion === "sw-pending-update" && !stored.userInitiated) {
 		savePendingUpdate(null);
 		return null;
 	}
 	if (stored.status === "updating") {
+		if (stored.targetVersion !== "sw-pending-update" && stored.targetVersion === "1.0.36-my1le0zz" && Boolean(stored.userInitiated)) {
+			const awaitingVerify = {
+				...stored,
+				status: "pending",
+				lastError: null
+			};
+			savePendingUpdate(awaitingVerify);
+			return awaitingVerify;
+		}
 		const failed = {
 			...stored,
 			status: "failed",
-			currentVersion: installed.versionName,
-			lastError: stored.lastError || STALE_ATTEMPT_ERROR
+			currentVersion: CURRENT_BUILD_ID,
+			lastError: stored.lastError || STALE_ATTEMPT_ERROR,
+			userInitiated: false,
+			initiatedFromBuildId: null
 		};
 		savePendingUpdate(failed);
 		return failed;
@@ -61513,37 +55969,65 @@ function useMandatoryUpdate(options) {
 	const isNative = isNativeAndroid();
 	const isCloudAdmin = Boolean(options?.isCloudAdmin);
 	const isOnline = options?.isOnline ?? (typeof navigator !== "undefined" ? navigator.onLine : true);
-	const [installedAppVersion, setInstalledAppVersion] = import_react.useState(() => getNativeAppInfo());
-	const [appUpdateConfig, setAppUpdateConfig] = import_react.useState(() => loadCachedAppUpdateConfig());
-	const [updateProgress, setUpdateProgress] = import_react.useState(null);
-	const [pendingUpdate, setPendingUpdate] = import_react.useState(() => normalizeInitialPending());
+	const initialRequiredRef = import_react.useRef(void 0);
+	if (initialRequiredRef.current === void 0) initialRequiredRef.current = loadInitialRequiredVersion();
+	const initialVerifiedRef = import_react.useRef(void 0);
+	if (initialVerifiedRef.current === void 0) initialVerifiedRef.current = loadVerifiedBuild();
+	const [requiredVersion, setRequiredVersion] = import_react.useState(() => initialRequiredRef.current ?? null);
+	const [verifiedBuild, setVerifiedBuild] = import_react.useState(() => initialVerifiedRef.current ?? null);
+	const [pendingUpdate, setPendingUpdate] = import_react.useState(() => normalizeInitialPending(initialRequiredRef.current ?? null));
 	const [isWebUpdating, setIsWebUpdating] = import_react.useState(false);
 	const [webUpdateProgress, setWebUpdateProgress] = import_react.useState(null);
-	const [webUpdateServerUnavailable, setWebUpdateServerUnavailable] = import_react.useState(false);
-	const [serverBypassedForSession, setServerBypassedForSession] = import_react.useState(false);
 	const [showUpdateComplete, setShowUpdateComplete] = import_react.useState(false);
-	const [isCheckingBootVersion, setIsCheckingBootVersion] = import_react.useState(() => {
-		if (!pendingUpdate) return true;
-		if (!isNative && pendingUpdate.kind === "web" && pendingUpdate.status !== "updating" && pendingUpdate.targetVersion !== "sw-pending-update" && isRunningBuildVerified("1.0.4-my0ah3r0", pendingUpdate.targetVersion)) return true;
-		return false;
-	});
+	const [unverifiedLockMessage, setUnverifiedLockMessage] = import_react.useState(null);
+	const [isCheckingBootVersion, setIsCheckingBootVersion] = import_react.useState(() => !pendingUpdate || pendingUpdate.kind === "web" && Boolean(pendingUpdate.userInitiated) && pendingUpdate.targetVersion === "1.0.36-my1le0zz");
 	const pendingRef = import_react.useRef(pendingUpdate);
+	const requiredRef = import_react.useRef(requiredVersion);
+	const verifiedRef = import_react.useRef(verifiedBuild);
 	const isWebUpdatingRef = import_react.useRef(false);
-	const appUpdateConfigRef = import_react.useRef(appUpdateConfig);
-	const installedRef = import_react.useRef(installedAppVersion);
 	const syncedCloudBuildRef = import_react.useRef(null);
 	const latestCloudVersionRef = import_react.useRef(null);
 	const lastSwCheckAtRef = import_react.useRef(0);
-	const ignoredCloudBuildIdRef = import_react.useRef(null);
+	const celebratedBuildIdRef = import_react.useRef(null);
+	import_react.useEffect(() => {
+		if (!isNative || false) return;
+		reportNativeRunningWebVersion(CURRENT_VERSION_NAME, CURRENT_BUILD_ID);
+	}, [isNative]);
 	import_react.useEffect(() => {
 		isWebUpdatingRef.current = isWebUpdating;
 	}, [isWebUpdating]);
+	import_react.useEffect(() => {
+		requiredRef.current = requiredVersion;
+	}, [requiredVersion]);
+	import_react.useEffect(() => {
+		verifiedRef.current = verifiedBuild;
+	}, [verifiedBuild]);
 	const commitPending = import_react.useCallback((next) => {
 		pendingRef.current = next;
 		setPendingUpdate(next);
 		savePendingUpdate(next);
 	}, []);
+	const commitVerifiedBuild = import_react.useCallback((next) => {
+		verifiedRef.current = next;
+		setVerifiedBuild(next);
+		saveVerifiedBuild(next);
+	}, []);
+	/**
+	* Monotonically persists a required version into localStorage, IndexedDB, CacheStorage,
+	* cookie, and (on Android) native SharedPreferences. Never downgrades a higher required version.
+	*/
+	const recordRequiredVersion = import_react.useCallback((candidate) => {
+		const winner = saveRequiredVersionMonotonic(candidate);
+		requiredRef.current = winner;
+		setRequiredVersion(winner);
+		if (isNative) saveNativeRequiredVersion(winner.versionName, winner.versionCode ?? 0);
+		if (isWebBuildOutdatedByRequired("1.0.36", "1.0.36-my1le0zz", "2026-12-24T13:23:22.127Z", winner)) commitVerifiedBuild(null);
+		return winner;
+	}, [commitVerifiedBuild, isNative]);
 	const triggerUpdateCompleteCelebration = import_react.useCallback(() => {
+		const key = "1.0.36-my1le0zz";
+		if (celebratedBuildIdRef.current === key) return;
+		celebratedBuildIdRef.current = key;
 		setShowUpdateComplete(true);
 	}, []);
 	import_react.useEffect(() => {
@@ -61553,37 +56037,32 @@ function useMandatoryUpdate(options) {
 		}, 1800);
 		return () => window.clearTimeout(timer);
 	}, [showUpdateComplete]);
-	const consumeJustUpdatedFlag = import_react.useCallback((verifiedBuildId) => {
-		if (typeof window === "undefined") return false;
-		try {
-			const flagged = window.sessionStorage.getItem(JUST_UPDATED_SESSION_KEY);
-			if (!flagged) return false;
-			if (!verifiedBuildId || flagged === "latest" || flagged === verifiedBuildId || isRunningBuildVerified("1.0.4-my0ah3r0", flagged)) {
-				window.sessionStorage.removeItem(JUST_UPDATED_SESSION_KEY);
-				return true;
-			}
-			return false;
-		} catch {
-			return false;
-		}
-	}, []);
-	import_react.useEffect(() => {
-		appUpdateConfigRef.current = appUpdateConfig;
-	}, [appUpdateConfig]);
-	import_react.useEffect(() => {
-		installedRef.current = installedAppVersion;
-	}, [installedAppVersion]);
-	const applyManifestDecision = import_react.useCallback((manifest, verifiedFromBackend) => {
-		if (isNative) return;
+	const applyWebDecision = import_react.useCallback((manifest, verifiedFromCloud) => {
 		if (!manifest) return;
+		let effectiveRequired = requiredRef.current;
+		if (manifest.versionName && manifest.versionName.toLowerCase() !== "latest" && (compareVersionNames("1.0.36", manifest.versionName) <= 0 || effectiveRequired && compareVersionNames(effectiveRequired.versionName, manifest.versionName) < 0)) {
+			if (!(manifest.source === "firestore" && manifest.builtAt && !isStrictlyNewerTimestamp(manifest.builtAt, "2026-12-24T13:23:22.127Z") && compareVersionNames("1.0.36", manifest.versionName) === 0)) effectiveRequired = recordRequiredVersion({
+				versionName: manifest.versionName,
+				versionCode: manifest.versionCode,
+				buildId: manifest.buildId,
+				builtAt: manifest.builtAt,
+				source: manifest.source === "firestore" ? "firestore" : "origin",
+				updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+			});
+		}
+		const outdatedByRequired = isWebBuildOutdatedByRequired(CURRENT_VERSION_NAME, CURRENT_BUILD_ID, CURRENT_BUILD_TIME, effectiveRequired);
+		const outdatedByBuildId = isNewerWebBuild("1.0.36-my1le0zz", manifest.buildId) && !(manifest.source === "firestore" && manifest.builtAt && !isStrictlyNewerTimestamp(manifest.builtAt, "2026-12-24T13:23:22.127Z"));
 		const latestPending = pendingRef.current;
-		if (isNewerWebBuild("1.0.4-my0ah3r0", manifest.buildId)) {
-			if (manifest.source === "firestore" && manifest.builtAt && !isStrictlyNewerTimestamp(manifest.builtAt, "2026-12-23T15:30:03.707Z")) return;
-			if (isSamePendingTarget(latestPending, "web", manifest.buildId)) {
-				if (latestPending && (latestPending.versionName !== manifest.versionName || latestPending.builtAt !== manifest.builtAt)) commitPending({
+		if (outdatedByRequired || outdatedByBuildId) {
+			commitVerifiedBuild(null);
+			setUnverifiedLockMessage(null);
+			const targetVersionName = effectiveRequired && compareVersionNames(effectiveRequired.versionName, manifest.versionName || "0.0.0") >= 0 ? effectiveRequired.versionName : manifest.versionName;
+			const targetBuildId = effectiveRequired?.buildId && outdatedByRequired ? effectiveRequired.buildId : manifest.buildId;
+			if (isSamePendingTarget(latestPending, "web", targetBuildId)) {
+				if (latestPending && (latestPending.versionName !== targetVersionName || latestPending.builtAt !== (effectiveRequired?.builtAt || manifest.builtAt))) commitPending({
 					...latestPending,
-					versionName: manifest.versionName,
-					builtAt: manifest.builtAt
+					versionName: targetVersionName,
+					builtAt: effectiveRequired?.builtAt || manifest.builtAt
 				});
 				return;
 			}
@@ -61591,9 +56070,9 @@ function useMandatoryUpdate(options) {
 				kind: "web",
 				status: "pending",
 				currentVersion: CURRENT_BUILD_ID,
-				targetVersion: manifest.buildId,
-				versionName: manifest.versionName,
-				builtAt: manifest.builtAt,
+				targetVersion: targetBuildId,
+				versionName: targetVersionName,
+				builtAt: effectiveRequired?.builtAt || manifest.builtAt,
 				detectedAt: (/* @__PURE__ */ new Date()).toISOString(),
 				lastAttemptAt: null,
 				attemptCount: 0,
@@ -61601,76 +56080,61 @@ function useMandatoryUpdate(options) {
 			});
 			return;
 		}
-		if (isWebUpdatingRef.current || latestPending?.status === "updating") return;
-		if (verifiedFromBackend && latestPending?.kind === "web") {
-			const targetMatchesRunning = manifest.source === "api" || manifest.source === "manifest" || latestPending.targetVersion === "sw-pending-update" || isRunningBuildVerified("1.0.4-my0ah3r0", latestPending.targetVersion);
-			const backendMatchesRunning = isRunningBuildVerified("1.0.4-my0ah3r0", manifest.buildId) || false;
-			if (targetMatchesRunning && backendMatchesRunning) {
+		if (isWebUpdatingRef.current || latestPending?.status === "updating" || typeof navigator !== "undefined" && navigator.onLine === false || isWebBuildOutdatedByRequired("1.0.36", "1.0.36-my1le0zz", "2026-12-24T13:23:22.127Z", effectiveRequired)) return;
+		if (verifiedFromCloud) {
+			const hadPendingLock = Boolean(latestPending?.kind === "web");
+			const userCompletedUpdate = Boolean(latestPending?.kind === "web" && latestPending.userInitiated === true && latestPending.targetVersion !== "sw-pending-update" && latestPending.initiatedFromBuildId && latestPending.initiatedFromBuildId !== "1.0.36-my1le0zz");
+			if (isNative && true) {
+				reportNativeRunningWebVersion(CURRENT_VERSION_NAME, CURRENT_BUILD_ID);
+				clearNativeRequiredVersionIfInstalled();
+			}
+			commitVerifiedBuild({
+				buildId: CURRENT_BUILD_ID,
+				versionName: CURRENT_VERSION_NAME,
+				builtAt: CURRENT_BUILD_TIME,
+				verifiedAt: (/* @__PURE__ */ new Date()).toISOString()
+			});
+			setUnverifiedLockMessage(null);
+			if (effectiveRequired) {
+				clearRequiredVersionRecord();
+				requiredRef.current = null;
+				setRequiredVersion(null);
+			}
+			if (hadPendingLock) {
 				commitPending(null);
 				setIsWebUpdating(false);
 				setWebUpdateProgress(null);
-				if (consumeJustUpdatedFlag(manifest.buildId)) triggerUpdateCompleteCelebration();
+				if (userCompletedUpdate) triggerUpdateCompleteCelebration();
 			}
 		}
 	}, [
 		commitPending,
-		consumeJustUpdatedFlag,
+		commitVerifiedBuild,
 		isNative,
+		recordRequiredVersion,
 		triggerUpdateCompleteCelebration
 	]);
 	import_react.useEffect(() => {
-		if (!isCloudAdmin || isNative) return;
+		if (!isCloudAdmin || !isOnline) return;
 		if (isPreviewOrLocalHost()) return;
-		if (syncedCloudBuildRef.current === "1.0.4-my0ah3r0") return;
-		if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+		if (syncedCloudBuildRef.current === "1.0.36-my1le0zz") return;
 		const remote = latestCloudVersionRef.current;
-		if (remote && remote.buildId === "1.0.4-my0ah3r0") {
+		if (remote && remote.buildId === "1.0.36-my1le0zz") {
 			syncedCloudBuildRef.current = CURRENT_BUILD_ID;
 			return;
 		}
-		if (!(!remote || !remote.builtAt || isStrictlyNewerTimestamp("2026-12-23T15:30:03.707Z", remote.builtAt))) return;
+		if (!(!remote || compareVersionNames(remote.versionName || "0.0.0", "1.0.36") < 0 || !remote.builtAt || isStrictlyNewerTimestamp("2026-12-24T13:23:22.127Z", remote.builtAt))) return;
 		syncedCloudBuildRef.current = CURRENT_BUILD_ID;
 		publishLatestVersionToCloud({
 			buildId: CURRENT_BUILD_ID,
 			versionName: CURRENT_VERSION_NAME,
-			builtAt: "2026-12-23T15:30:03.707Z"
+			builtAt: "2026-12-24T13:23:22.127Z"
 		}).then((ok) => {
 			if (!ok) syncedCloudBuildRef.current = null;
 		});
-	}, [isCloudAdmin, isNative]);
-	const syncNativePendingState = import_react.useCallback((installed, config) => {
-		if (!isNative) return;
-		const currentPending = pendingRef.current;
-		if (isUpdateAvailable(installed, config)) {
-			if (isSamePendingTarget(currentPending, "native", config.latestVersionName, config.latestVersionCode)) return;
-			commitPending({
-				kind: "native",
-				status: "pending",
-				currentVersion: installed.versionName,
-				targetVersion: config.latestVersionName,
-				targetVersionCode: config.latestVersionCode,
-				versionName: config.latestVersionName,
-				builtAt: "",
-				releaseNotes: config.releaseNotes,
-				detectedAt: (/* @__PURE__ */ new Date()).toISOString(),
-				lastAttemptAt: null,
-				attemptCount: 0,
-				lastError: null
-			});
-			return;
-		}
-		if (currentPending?.kind === "native" && currentPending.targetVersionCode !== void 0 && installed.versionCode >= currentPending.targetVersionCode) {
-			commitPending(null);
-			triggerUpdateCompleteCelebration();
-		}
-	}, [
-		commitPending,
-		isNative,
-		triggerUpdateCompleteCelebration
-	]);
-	const runWebVersionCheck = import_react.useCallback(async () => {
-		if (isNative) return;
-		if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+	}, [isCloudAdmin, isOnline]);
+	const runVersionCheck = import_react.useCallback(async () => {
+		if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
 		const nowMs = Date.now();
 		if (nowMs - lastSwCheckAtRef.current >= 45e3) {
 			lastSwCheckAtRef.current = nowMs;
@@ -61678,62 +56142,95 @@ function useMandatoryUpdate(options) {
 		}
 		const [backendManifest, cloudVersion] = await Promise.all([fetchLatestWebVersion(), fetchPublishedVersionFromCloud()]);
 		if (cloudVersion) latestCloudVersionRef.current = cloudVersion;
-		if (backendManifest) {
-			ignoredCloudBuildIdRef.current = null;
-			setWebUpdateServerUnavailable(false);
-			setServerBypassedForSession(false);
-			applyManifestDecision(backendManifest, true);
-			return;
-		}
-		const cloudManifest = remoteToManifest(cloudVersion);
-		if (!cloudManifest) return;
-		if (ignoredCloudBuildIdRef.current && cloudManifest.buildId === ignoredCloudBuildIdRef.current) return;
-		applyManifestDecision(pickNewestManifest([cloudManifest]), true);
-	}, [applyManifestDecision, isNative]);
+		const cloudManifest = cloudVersion && cloudVersion.buildId && cloudVersion.buildId !== "dev" ? {
+			buildId: cloudVersion.buildId,
+			versionName: cloudVersion.versionName || "latest",
+			builtAt: cloudVersion.builtAt || cloudVersion.updatedAtIso || "",
+			source: "firestore"
+		} : null;
+		let authoritative = null;
+		if (backendManifest && cloudManifest) {
+			const cmp = compareVersionNames(backendManifest.versionName, cloudManifest.versionName);
+			if (cmp > 0) authoritative = backendManifest;
+			else if (cmp < 0) authoritative = cloudManifest;
+			else if (backendManifest.builtAt && cloudManifest.builtAt && isStrictlyNewerTimestamp(backendManifest.builtAt, cloudManifest.builtAt)) authoritative = backendManifest;
+			else authoritative = cloudManifest;
+		} else authoritative = cloudManifest || backendManifest;
+		if (!authoritative) return false;
+		const verifiedFromCloud = Boolean(cloudManifest);
+		applyWebDecision(authoritative, verifiedFromCloud);
+		return verifiedFromCloud;
+	}, [applyWebDecision]);
 	import_react.useEffect(() => {
 		let active = true;
 		const runBootGate = async () => {
 			try {
-				const hydrated = await hydratePendingUpdateFromIdb();
+				const [hydratedRequired, hydratedPending, hydratedVerified] = await Promise.all([
+					hydrateRequiredVersionFromIdb(),
+					hydratePendingUpdateFromIdb(),
+					hydrateVerifiedBuildFromIdb()
+				]);
 				if (!active) return;
-				if (hydrated) {
-					if (isNative && hydrated.kind === "native") {
-						const installed = getNativeAppInfo();
-						setInstalledAppVersion(installed);
-						if (hydrated.targetVersionCode !== void 0 && installed.versionCode >= hydrated.targetVersionCode && !isUpdateAvailable(installed, appUpdateConfigRef.current)) {
-							commitPending(null);
-							triggerUpdateCompleteCelebration();
-						} else {
-							commitPending(hydrated.status === "updating" ? {
-								...hydrated,
-								status: "failed",
-								currentVersion: installed.versionName,
-								lastError: hydrated.lastError || STALE_ATTEMPT_ERROR
-							} : hydrated);
-							return;
-						}
-					} else if (!isNative && hydrated.kind === "web") {
-						if (hydrated.targetVersion !== "sw-pending-update" && isRunningBuildVerified("1.0.4-my0ah3r0", hydrated.targetVersion)) {
-							if (hydrated.status === "updating") commitPending({
-								...hydrated,
-								status: "pending",
-								currentVersion: CURRENT_BUILD_ID,
-								lastError: null
-							});
-							if (navigator.onLine !== false) await Promise.race([runWebVersionCheck(), new Promise((r) => window.setTimeout(r, 8e3))]);
-						} else {
-							const existing = pendingRef.current;
-							if (!existing || existing.targetVersion === "sw-pending-update") commitPending(hydrated.status === "updating" ? {
-								...hydrated,
-								status: "failed",
-								currentVersion: CURRENT_BUILD_ID,
-								lastError: hydrated.lastError || STALE_ATTEMPT_ERROR
-							} : hydrated);
-							if (navigator.onLine === false) return;
-						}
+				if (hydratedVerified && !verifiedRef.current) {
+					verifiedRef.current = hydratedVerified;
+					setVerifiedBuild(hydratedVerified);
+				}
+				if (hydratedRequired) {
+					const merged = recordRequiredVersion(hydratedRequired);
+					if (isWebBuildOutdatedByRequired("1.0.36", "1.0.36-my1le0zz", "2026-12-24T13:23:22.127Z", merged)) {
+						const existing = pendingRef.current;
+						if (!existing || existing.kind !== "web") commitPending({
+							kind: "web",
+							status: "pending",
+							currentVersion: CURRENT_BUILD_ID,
+							targetVersion: merged.buildId || `v${merged.versionName}`,
+							versionName: merged.versionName,
+							builtAt: merged.builtAt,
+							detectedAt: merged.updatedAt,
+							lastAttemptAt: null,
+							attemptCount: 0,
+							lastError: null
+						});
+						if (active) setIsCheckingBootVersion(false);
 					}
 				}
-				if (!isNative && navigator.onLine !== false) await Promise.race([runWebVersionCheck(), new Promise((r) => window.setTimeout(r, 8e3))]);
+				if (hydratedPending?.kind === "web") {
+					if (hydratedPending.targetVersion === "sw-pending-update" && !hydratedPending.userInitiated) commitPending(null);
+					else {
+						const existing = pendingRef.current;
+						if (!existing || existing.targetVersion === "sw-pending-update") {
+							const reloadedToTarget = hydratedPending.targetVersion !== "sw-pending-update" && hydratedPending.targetVersion === "1.0.36-my1le0zz" && Boolean(hydratedPending.userInitiated);
+							commitPending(hydratedPending.status === "updating" ? reloadedToTarget ? {
+								...hydratedPending,
+								status: "pending",
+								lastError: null
+							} : {
+								...hydratedPending,
+								status: "failed",
+								currentVersion: CURRENT_BUILD_ID,
+								lastError: hydratedPending.lastError || STALE_ATTEMPT_ERROR,
+								userInitiated: false,
+								initiatedFromBuildId: null
+							} : hydratedPending);
+						}
+						if (active && !(hydratedPending.userInitiated && hydratedPending.targetVersion === "1.0.36-my1le0zz")) setIsCheckingBootVersion(false);
+					}
+				}
+				let cloudVerified = false;
+				const verifyWithRetry = async () => {
+					cloudVerified = await runVersionCheck();
+					if (cloudVerified || !active) return;
+					if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+					await new Promise((r) => window.setTimeout(r, 700));
+					if (!active) return;
+					cloudVerified = await runVersionCheck();
+				};
+				if (typeof navigator === "undefined" || navigator.onLine !== false) await Promise.race([verifyWithRetry(), new Promise((r) => window.setTimeout(r, 1e4))]);
+				if (!active) return;
+				const currentVerified = verifiedRef.current;
+				const previouslyVerifiedThisBuild = Boolean(currentVerified && currentVerified.buildId === "1.0.36-my1le0zz");
+				const hasActiveLock = Boolean(pendingRef.current?.kind === "web" || isWebBuildOutdatedByRequired("1.0.36", "1.0.36-my1le0zz", "2026-12-24T13:23:22.127Z", requiredRef.current));
+				if (!cloudVerified && !previouslyVerifiedThisBuild && !hasActiveLock) setUnverifiedLockMessage(typeof navigator !== "undefined" && navigator.onLine === false ? OFFLINE_PENDING_MESSAGE : UNVERIFIED_VERSION_MESSAGE);
 			} finally {
 				if (active) setIsCheckingBootVersion(false);
 			}
@@ -61744,96 +56241,70 @@ function useMandatoryUpdate(options) {
 		};
 	}, [
 		commitPending,
-		isNative,
-		runWebVersionCheck
+		recordRequiredVersion,
+		runVersionCheck
 	]);
 	import_react.useEffect(() => {
 		if (!isNative) return;
-		syncNativePendingState(getNativeAppInfo(), appUpdateConfigRef.current);
-		return subscribeAppUpdateConfig((payload) => {
-			if (!payload) return;
-			const nextConfig = payload.config;
-			appUpdateConfigRef.current = nextConfig;
-			setAppUpdateConfig(nextConfig);
-			saveCachedAppUpdateConfig(nextConfig);
-			const installed = getNativeAppInfo();
-			installedRef.current = installed;
-			setInstalledAppVersion(installed);
-			syncNativePendingState(installed, nextConfig);
-		}, (err) => {
-			console.warn("App update sync notice:", err.message);
-		});
-	}, [isNative, syncNativePendingState]);
-	import_react.useEffect(() => {
-		if (!isNative) return;
-		return subscribeNativeUpdateProgress((event) => {
-			setUpdateProgress(event);
-			if (event.status === "error") {
-				const current = pendingRef.current;
-				if (current?.kind === "native") commitPending({
-					...current,
-					status: "failed",
-					lastError: event.message || "Update failed. Tap Retry Update."
+		return subscribeNativeVersionLock((req) => {
+			const merged = recordRequiredVersion({
+				versionName: req.versionName || "1.0.36",
+				...req.versionCode > 0 ? { versionCode: req.versionCode } : {},
+				buildId: req.buildId || requiredRef.current?.buildId || "",
+				builtAt: req.builtAt || requiredRef.current?.builtAt || "",
+				source: "firestore",
+				updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+			});
+			if (isWebBuildOutdatedByRequired("1.0.36", "1.0.36-my1le0zz", "2026-12-24T13:23:22.127Z", merged)) {
+				setNativeUpdateLock(true);
+				setIsCheckingBootVersion(false);
+				const existing = pendingRef.current;
+				if (!existing || existing.kind !== "web") commitPending({
+					kind: "web",
+					status: "pending",
+					currentVersion: CURRENT_BUILD_ID,
+					targetVersion: merged.buildId || `v${merged.versionName}`,
+					versionName: merged.versionName,
+					builtAt: merged.builtAt,
+					detectedAt: merged.updatedAt,
+					lastAttemptAt: null,
+					attemptCount: 0,
+					lastError: null
 				});
-			} else if (event.status === "permission_required" || event.status === "ready_to_install") {
-				const installed = getNativeAppInfo();
-				setInstalledAppVersion(installed);
-				syncNativePendingState(installed, appUpdateConfigRef.current);
 			}
 		});
 	}, [
 		commitPending,
 		isNative,
-		syncNativePendingState
+		recordRequiredVersion
 	]);
 	import_react.useEffect(() => {
-		if (!isNative) return;
-		const refresh = () => {
-			if (document.visibilityState === "visible") {
-				const installed = getNativeAppInfo();
-				setInstalledAppVersion(installed);
-				syncNativePendingState(installed, appUpdateConfigRef.current);
-			}
-		};
-		window.addEventListener("focus", refresh);
-		document.addEventListener("visibilitychange", refresh);
-		return () => {
-			window.removeEventListener("focus", refresh);
-			document.removeEventListener("visibilitychange", refresh);
-		};
-	}, [isNative, syncNativePendingState]);
-	import_react.useEffect(() => {
-		if (isNative) return;
 		let active = true;
+		const check = () => {
+			if (!active || typeof navigator !== "undefined" && navigator.onLine === false) return;
+			runVersionCheck();
+		};
+		if (!isOnline) {
+			window.addEventListener("online", check);
+			return () => {
+				active = false;
+				window.removeEventListener("online", check);
+			};
+		}
 		const unsubscribeCloud = subscribePublishedVersion((remote) => {
 			if (!active || !remote) return;
 			latestCloudVersionRef.current = remote;
-			runWebVersionCheck();
+			runVersionCheck();
 		});
-		const check = () => {
-			if (!active) return;
-			runWebVersionCheck();
-		};
 		const onNeedRefresh = () => {
 			if (!active) return;
-			if (!pendingRef.current && true) commitPending({
-				kind: "web",
-				status: "pending",
-				currentVersion: CURRENT_BUILD_ID,
-				targetVersion: SW_UPDATE_PLACEHOLDER_VERSION,
-				versionName: "latest",
-				builtAt: "",
-				detectedAt: (/* @__PURE__ */ new Date()).toISOString(),
-				lastAttemptAt: null,
-				attemptCount: 0,
-				lastError: null
-			});
 			check();
 		};
 		const onVisibilityOrFocus = () => {
 			if (document.visibilityState === "visible") check();
 		};
 		if (hasSwRefreshDetected()) onNeedRefresh();
+		else check();
 		window.addEventListener("pwa-need-refresh", onNeedRefresh);
 		window.addEventListener("focus", onVisibilityOrFocus);
 		document.addEventListener("visibilitychange", onVisibilityOrFocus);
@@ -61848,21 +56319,17 @@ function useMandatoryUpdate(options) {
 			window.removeEventListener("online", check);
 			window.clearInterval(intervalId);
 		};
-	}, [
-		applyManifestDecision,
-		commitPending,
-		isNative,
-		runWebVersionCheck
-	]);
+	}, [isOnline, runVersionCheck]);
 	const handleWebUpdateNow = import_react.useCallback(() => {
 		const current = pendingRef.current;
+		const req = requiredRef.current;
 		const baseRecord = current && current.kind === "web" ? current : {
 			kind: "web",
 			status: "pending",
 			currentVersion: CURRENT_BUILD_ID,
-			targetVersion: SW_UPDATE_PLACEHOLDER_VERSION,
-			versionName: "latest",
-			builtAt: "",
+			targetVersion: req?.buildId || "sw-pending-update",
+			versionName: req?.versionName || "latest",
+			builtAt: req?.builtAt || "",
 			detectedAt: (/* @__PURE__ */ new Date()).toISOString(),
 			lastAttemptAt: null,
 			attemptCount: 0,
@@ -61876,9 +56343,9 @@ function useMandatoryUpdate(options) {
 				attemptCount: baseRecord.attemptCount + 1,
 				lastError: OFFLINE_PENDING_MESSAGE
 			});
+			setUnverifiedLockMessage(OFFLINE_PENDING_MESSAGE);
 			setIsWebUpdating(false);
 			setWebUpdateProgress(null);
-			setWebUpdateServerUnavailable(false);
 			return;
 		}
 		const attempting = {
@@ -61886,12 +56353,14 @@ function useMandatoryUpdate(options) {
 			status: "updating",
 			lastAttemptAt: (/* @__PURE__ */ new Date()).toISOString(),
 			attemptCount: baseRecord.attemptCount + 1,
-			lastError: null
+			lastError: null,
+			userInitiated: true,
+			initiatedFromBuildId: CURRENT_BUILD_ID
 		};
 		commitPending(attempting);
+		setUnverifiedLockMessage(null);
 		isWebUpdatingRef.current = true;
 		setIsWebUpdating(true);
-		setWebUpdateServerUnavailable(false);
 		setWebUpdateProgress({
 			stage: "checking",
 			progress: 5,
@@ -61901,7 +56370,7 @@ function useMandatoryUpdate(options) {
 		});
 		applyWebAppUpdate(baseRecord.targetVersion, (p) => {
 			setWebUpdateProgress(p);
-		}).then((result) => {
+		}, req?.versionName, req?.buildId).then(async (result) => {
 			const targetManifest = result.verifiedManifest;
 			const resolvedTarget = targetManifest?.buildId || attempting.targetVersion;
 			const resolvedName = targetManifest?.versionName || attempting.versionName;
@@ -61910,25 +56379,81 @@ function useMandatoryUpdate(options) {
 				isWebUpdatingRef.current = false;
 				setIsWebUpdating(false);
 				setWebUpdateProgress(null);
-				setWebUpdateServerUnavailable(Boolean(result.serverUnavailable));
 				commitPending({
 					...attempting,
 					targetVersion: resolvedTarget,
 					versionName: resolvedName,
 					builtAt: resolvedBuiltAt,
 					status: "failed",
-					lastError: result.error || DEFAULT_WEB_RETRY_ERROR
+					lastError: result.error || DEFAULT_WEB_RETRY_ERROR,
+					userInitiated: false,
+					initiatedFromBuildId: null
 				});
 				return;
 			}
 			if (result.alreadyLatest) {
-				if (attempting.targetVersion && attempting.targetVersion !== "sw-pending-update") ignoredCloudBuildIdRef.current = attempting.targetVersion;
+				const freshCloud = await fetchPublishedVersionFromCloud();
+				if (!freshCloud) {
+					isWebUpdatingRef.current = false;
+					setIsWebUpdating(false);
+					setWebUpdateProgress(null);
+					commitPending({
+						...attempting,
+						targetVersion: resolvedTarget,
+						versionName: resolvedName,
+						builtAt: resolvedBuiltAt,
+						status: "failed",
+						lastError: UNVERIFIED_VERSION_MESSAGE
+					});
+					return;
+				}
+				latestCloudVersionRef.current = freshCloud;
+				let latestRequired = requiredRef.current;
+				const staleFreshCloud = freshCloud.builtAt && !isStrictlyNewerTimestamp(freshCloud.builtAt, "2026-12-24T13:23:22.127Z") && compareVersionNames("1.0.36", freshCloud.versionName || "0.0.0") === 0;
+				if (freshCloud.versionName && freshCloud.versionName.toLowerCase() !== "latest" && !staleFreshCloud && compareVersionNames("1.0.36", freshCloud.versionName) <= 0) latestRequired = recordRequiredVersion({
+					versionName: freshCloud.versionName,
+					buildId: freshCloud.buildId,
+					builtAt: freshCloud.builtAt || freshCloud.updatedAtIso || "",
+					source: "firestore",
+					updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+				});
+				const stillOutdatedByRequired = isWebBuildOutdatedByRequired(CURRENT_VERSION_NAME, CURRENT_BUILD_ID, CURRENT_BUILD_TIME, latestRequired);
+				const stillOutdatedByCloud = Boolean(freshCloud.buildId && freshCloud.buildId !== "dev") && isNewerWebBuild("1.0.36-my1le0zz", freshCloud.buildId) && !staleFreshCloud;
+				if (!stillOutdatedByRequired && !stillOutdatedByCloud) {
+					if (isNative && true) {
+						reportNativeRunningWebVersion(CURRENT_VERSION_NAME, CURRENT_BUILD_ID);
+						clearNativeRequiredVersionIfInstalled();
+					}
+					commitVerifiedBuild({
+						buildId: CURRENT_BUILD_ID,
+						versionName: CURRENT_VERSION_NAME,
+						builtAt: CURRENT_BUILD_TIME,
+						verifiedAt: (/* @__PURE__ */ new Date()).toISOString()
+					});
+					clearRequiredVersionRecord();
+					requiredRef.current = null;
+					setRequiredVersion(null);
+					setUnverifiedLockMessage(null);
+					isWebUpdatingRef.current = false;
+					setIsWebUpdating(false);
+					setWebUpdateProgress(null);
+					commitPending(null);
+					triggerUpdateCompleteCelebration();
+					return;
+				}
 				isWebUpdatingRef.current = false;
 				setIsWebUpdating(false);
 				setWebUpdateProgress(null);
-				setWebUpdateServerUnavailable(false);
-				setServerBypassedForSession(false);
-				commitPending(null);
+				commitPending({
+					...attempting,
+					targetVersion: latestRequired?.buildId || freshCloud.buildId || resolvedTarget,
+					versionName: latestRequired?.versionName || freshCloud.versionName || resolvedName,
+					builtAt: latestRequired?.builtAt || freshCloud.builtAt || resolvedBuiltAt,
+					status: "failed",
+					lastError: "The latest version has not finished loading yet. Please tap Retry Update.",
+					userInitiated: false,
+					initiatedFromBuildId: null
+				});
 				return;
 			}
 			commitPending({
@@ -61937,114 +56462,231 @@ function useMandatoryUpdate(options) {
 				versionName: resolvedName,
 				builtAt: resolvedBuiltAt,
 				status: "updating",
-				lastError: null
+				lastError: null,
+				userInitiated: true,
+				initiatedFromBuildId: CURRENT_BUILD_ID
 			});
 		}).catch(() => {
 			isWebUpdatingRef.current = false;
 			setIsWebUpdating(false);
 			setWebUpdateProgress(null);
-			setWebUpdateServerUnavailable(true);
 			commitPending({
 				...attempting,
 				status: "failed",
-				lastError: DEFAULT_WEB_RETRY_ERROR
+				lastError: DEFAULT_WEB_RETRY_ERROR,
+				userInitiated: false,
+				initiatedFromBuildId: null
 			});
 		});
-	}, [commitPending]);
-	const handleContinueWithoutUpdateServer = import_react.useCallback(() => {
-		if (!webUpdateServerUnavailable) return;
-		setServerBypassedForSession(true);
-	}, [webUpdateServerUnavailable]);
-	const shouldShowNativeUpdateModal = isNative && (isUpdateAvailable(installedAppVersion, appUpdateConfig) || pendingUpdate?.kind === "native" && pendingUpdate.targetVersionCode !== void 0 && installedAppVersion.versionCode < pendingUpdate.targetVersionCode);
-	const shouldShowWebUpdateModal = !isNative && !serverBypassedForSession && (isWebUpdating || pendingUpdate?.kind === "web" && (pendingUpdate.status === "updating" || pendingUpdate.targetVersion === "sw-pending-update" || !isRunningBuildVerified("1.0.4-my0ah3r0", pendingUpdate.targetVersion)));
-	const isMandatoryUpdateBlocking = Boolean(shouldShowNativeUpdateModal || shouldShowWebUpdateModal);
+	}, [
+		commitPending,
+		commitVerifiedBuild,
+		isNative,
+		recordRequiredVersion,
+		triggerUpdateCompleteCelebration
+	]);
+	const isWebOutdatedByRequired = isWebBuildOutdatedByRequired(CURRENT_VERSION_NAME, CURRENT_BUILD_ID, CURRENT_BUILD_TIME, requiredVersion);
+	const shouldShowWebUpdateModal = isWebOutdatedByRequired || isWebUpdating || Boolean(unverifiedLockMessage) || pendingUpdate?.kind === "web" && (pendingUpdate.status === "updating" || pendingUpdate.targetVersion === "sw-pending-update" || !isRunningBuildVerified("1.0.36-my1le0zz", pendingUpdate.targetVersion));
+	const isMandatoryUpdateBlocking = Boolean(shouldShowWebUpdateModal);
 	import_react.useEffect(() => {
-		setNativeUpdateLock(isMandatoryUpdateBlocking || isCheckingBootVersion);
+		setNativeUpdateLock(isMandatoryUpdateBlocking);
+		if (!isMandatoryUpdateBlocking) {
+			if (!isCheckingBootVersion && typeof document !== "undefined") {
+				delete document.documentElement.dataset.updateLocked;
+				document.documentElement.style.backgroundColor = "";
+			}
+			return () => {
+				setNativeUpdateLock(false);
+			};
+		}
+		const onKeyDown = (e) => {
+			if (e.key === "Escape") {
+				e.preventDefault();
+				e.stopPropagation();
+			}
+		};
+		try {
+			window.history.pushState({ kluUpdateLock: true }, "", window.location.href);
+		} catch {}
+		const onPopState = () => {
+			try {
+				window.history.pushState({ kluUpdateLock: true }, "", window.location.href);
+			} catch {}
+		};
+		const onStorage = (e) => {
+			if ((e.key === "klu-time-required-version-v1" || e.key === "klu-time-pending-update-v1" || e.key === "klu-time-verified-build-v1" || e.key === null) && requiredRef.current) {
+				reassertRequiredVersionLock(requiredRef.current);
+				if (pendingRef.current) savePendingUpdate(pendingRef.current);
+				saveVerifiedBuild(null);
+			}
+		};
+		const persistOnHide = () => {
+			if (requiredRef.current) reassertRequiredVersionLock(requiredRef.current);
+			if (pendingRef.current) savePendingUpdate(pendingRef.current);
+		};
+		const onVisibilityHide = () => {
+			if (document.visibilityState === "hidden") persistOnHide();
+		};
+		window.addEventListener("keydown", onKeyDown, true);
+		window.addEventListener("popstate", onPopState);
+		window.addEventListener("storage", onStorage);
+		window.addEventListener("pagehide", persistOnHide);
+		document.addEventListener("visibilitychange", onVisibilityHide);
 		return () => {
+			window.removeEventListener("keydown", onKeyDown, true);
+			window.removeEventListener("popstate", onPopState);
+			window.removeEventListener("storage", onStorage);
+			window.removeEventListener("pagehide", persistOnHide);
+			document.removeEventListener("visibilitychange", onVisibilityHide);
 			setNativeUpdateLock(false);
 		};
 	}, [isCheckingBootVersion, isMandatoryUpdateBlocking]);
-	const handleNativeUpdateNow = import_react.useCallback(() => {
-		if (!shouldShowNativeUpdateModal) return;
-		if (!isNative) return;
-		const current = pendingRef.current;
-		if (typeof navigator !== "undefined" && navigator.onLine === false) {
-			setUpdateProgress({
-				status: "error",
-				progress: 0,
-				downloadedBytes: 0,
-				totalBytes: 0,
-				message: OFFLINE_PENDING_MESSAGE
-			});
-			if (current?.kind === "native") commitPending({
-				...current,
-				status: "failed",
-				lastAttemptAt: (/* @__PURE__ */ new Date()).toISOString(),
-				attemptCount: current.attemptCount + 1,
-				lastError: OFFLINE_PENDING_MESSAGE
-			});
-			return;
-		}
-		if (current?.kind === "native") commitPending({
-			...current,
-			status: "updating",
-			lastAttemptAt: (/* @__PURE__ */ new Date()).toISOString(),
-			attemptCount: current.attemptCount + 1,
-			lastError: null
-		});
-		setUpdateProgress({
-			status: "downloading",
-			progress: 0,
-			downloadedBytes: 0,
-			totalBytes: -1,
-			message: "Starting download…"
-		});
-		if (!startNativeAppUpdate(appUpdateConfig.downloadUrl, appUpdateConfig.latestVersionCode) && current?.kind === "native") {
-			setUpdateProgress({
-				status: "error",
-				progress: 0,
-				downloadedBytes: 0,
-				totalBytes: 0,
-				message: "Could not start the update download. Tap Retry Update."
-			});
-			commitPending({
-				...current,
-				status: "failed",
-				lastAttemptAt: (/* @__PURE__ */ new Date()).toISOString(),
-				attemptCount: current.attemptCount + 1,
-				lastError: "Could not start the update download. Tap Retry Update."
-			});
-		}
-	}, [
-		appUpdateConfig.downloadUrl,
-		appUpdateConfig.latestVersionCode,
-		commitPending,
-		isNative,
-		shouldShowNativeUpdateModal
-	]);
 	return {
 		pendingUpdate,
 		isCheckingBootVersion,
-		installedAppVersion,
-		appUpdateConfig,
-		updateProgress,
-		latestWebManifest: pendingUpdate?.kind === "web" && pendingUpdate.targetVersion !== "sw-pending-update" ? {
-			buildId: pendingUpdate.targetVersion,
-			versionName: pendingUpdate.versionName,
-			builtAt: pendingUpdate.builtAt
-		} : null,
+		latestWebManifest: (() => {
+			if (requiredVersion && isWebOutdatedByRequired) return {
+				buildId: requiredVersion.buildId || pendingUpdate?.targetVersion || `v${requiredVersion.versionName}`,
+				versionName: requiredVersion.versionName,
+				builtAt: requiredVersion.builtAt || pendingUpdate?.builtAt || ""
+			};
+			if (pendingUpdate?.kind === "web" && pendingUpdate.targetVersion !== "sw-pending-update") return {
+				buildId: pendingUpdate.targetVersion,
+				versionName: pendingUpdate.versionName,
+				builtAt: pendingUpdate.builtAt
+			};
+			return null;
+		})(),
 		isWebUpdating,
 		webUpdateProgress,
-		webUpdateServerUnavailable,
-		webUpdateError: pendingUpdate?.kind === "web" && pendingUpdate.status === "failed" ? pendingUpdate.lastError || DEFAULT_WEB_RETRY_ERROR : !isOnline && shouldShowWebUpdateModal ? OFFLINE_PENDING_MESSAGE : null,
-		shouldShowNativeUpdateModal,
+		webUpdateError: pendingUpdate?.kind === "web" && pendingUpdate.status === "failed" ? pendingUpdate.lastError || DEFAULT_WEB_RETRY_ERROR : unverifiedLockMessage ? unverifiedLockMessage : !isOnline && shouldShowWebUpdateModal ? OFFLINE_PENDING_MESSAGE : null,
 		shouldShowWebUpdateModal,
 		showUpdateComplete,
 		isMandatoryUpdateBlocking,
-		handleNativeUpdateNow,
-		handleWebUpdateNow,
-		handleContinueWithoutUpdateServer
+		handleWebUpdateNow
 	};
+}
+// src/lib/offlineSyncQueue.ts
+var OFFLINE_SYNC_QUEUE_KEY = "klu-time-sync-queue-v1";
+var EMPTY_QUEUE = { dayOrder: null };
+var inFlightFlush = null;
+function sanitizeQueue(raw) {
+	if (!raw || typeof raw !== "object") return { ...EMPTY_QUEUE };
+	const item = raw.dayOrder;
+	if (!item || typeof item !== "object" || item.entity !== "dayOrder" || !item.config || typeof item.config !== "object") return { ...EMPTY_QUEUE };
+	const revision = typeof item.revision === "number" && Number.isFinite(item.revision) && item.revision >= 1 ? Math.floor(item.revision) : 1;
+	return { dayOrder: {
+		entity: "dayOrder",
+		config: item.config,
+		revision,
+		queuedAt: typeof item.queuedAt === "string" && item.queuedAt.trim() ? item.queuedAt : (/* @__PURE__ */ new Date()).toISOString(),
+		lastError: typeof item.lastError === "string" && item.lastError.trim() ? item.lastError.trim() : null
+	} };
+}
+function loadSyncQueue() {
+	if (typeof window === "undefined") return { ...EMPTY_QUEUE };
+	try {
+		const raw = window.localStorage.getItem(OFFLINE_SYNC_QUEUE_KEY);
+		if (!raw) return { ...EMPTY_QUEUE };
+		return sanitizeQueue(JSON.parse(raw));
+	} catch {
+		return { ...EMPTY_QUEUE };
+	}
+}
+function saveSyncQueue(queue) {
+	if (typeof window === "undefined") return;
+	try {
+		if (!queue.dayOrder) window.localStorage.removeItem(OFFLINE_SYNC_QUEUE_KEY);
+		else window.localStorage.setItem(OFFLINE_SYNC_QUEUE_KEY, JSON.stringify(queue));
+	} catch {}
+	saveOfflineRecord("syncQueue", queue.dayOrder ? queue : null);
+}
+async function hydrateSyncQueueFromIdb() {
+	const local = loadSyncQueue();
+	try {
+		const idb = sanitizeQueue(await loadOfflineRecord("syncQueue"));
+		if (!local.dayOrder && idb.dayOrder) {
+			saveSyncQueue(idb);
+			return idb;
+		}
+		if (local.dayOrder && idb.dayOrder) {
+			const pick = idb.dayOrder.revision > local.dayOrder.revision || idb.dayOrder.revision === local.dayOrder.revision && Date.parse(idb.dayOrder.queuedAt) > Date.parse(local.dayOrder.queuedAt) ? idb : local;
+			if (pick !== local) saveSyncQueue(pick);
+			return pick;
+		}
+		return local;
+	} catch {
+		return local;
+	}
+}
+/**
+* Coalesces offline Day Order / holiday edits into a single persistent queue item
+* so repeated offline edits never create duplicate cloud writes or lose changes.
+*/
+function enqueueDayOrderSync(config, lastError = null) {
+	const entry = {
+		entity: "dayOrder",
+		config,
+		revision: (loadSyncQueue().dayOrder?.revision ?? 0) + 1,
+		queuedAt: (/* @__PURE__ */ new Date()).toISOString(),
+		lastError
+	};
+	saveSyncQueue({ dayOrder: entry });
+	return entry;
+}
+function hasPendingDayOrderSync() {
+	return Boolean(loadSyncQueue().dayOrder);
+}
+function getPendingDayOrderSync() {
+	return loadSyncQueue().dayOrder;
+}
+/**
+* Clears the queued entry ONLY if no newer revision was enqueued while the cloud write
+* was in flight, preventing lost edits during concurrent offline/online transitions.
+*/
+function markDayOrderSyncCompleted(syncedRevision) {
+	const current = loadSyncQueue();
+	if (!current.dayOrder) return true;
+	if (current.dayOrder.revision > syncedRevision) return false;
+	saveSyncQueue({ dayOrder: null });
+	return true;
+}
+/**
+* Mutex-guarded flush: concurrent online/focus events can never double-submit
+* the same queued mutation to Firestore.
+*/
+function flushDayOrderSyncQueue(pushFn) {
+	if (inFlightFlush) return inFlightFlush;
+	inFlightFlush = (async () => {
+		let syncedCount = 0;
+		try {
+			while (true) {
+				const entry = getPendingDayOrderSync();
+				if (!entry) break;
+				const targetRevision = entry.revision;
+				await pushFn(entry.config);
+				syncedCount += 1;
+				if (markDayOrderSyncCompleted(targetRevision)) break;
+			}
+			return {
+				syncedCount,
+				failed: false
+			};
+		} catch (err) {
+			const current = getPendingDayOrderSync();
+			if (current) saveSyncQueue({ dayOrder: {
+				...current,
+				lastError: err instanceof Error ? err.message : "Sync paused until online."
+			} });
+			return {
+				syncedCount,
+				failed: true
+			};
+		} finally {
+			inFlightFlush = null;
+		}
+	})();
+	return inFlightFlush;
 }
 // src/App.tsx
 var NAV_ITEMS = [
@@ -62116,13 +56758,19 @@ function App() {
 	const [cloudSaving, setCloudSaving] = import_react.useState(false);
 	const [cloudError, setCloudError] = import_react.useState(null);
 	const isOnline = useOnlineStatus();
-	const { isCheckingBootVersion, installedAppVersion, appUpdateConfig, updateProgress, latestWebManifest, isWebUpdating, webUpdateProgress, webUpdateServerUnavailable, webUpdateError, shouldShowNativeUpdateModal, shouldShowWebUpdateModal, showUpdateComplete, isMandatoryUpdateBlocking, handleNativeUpdateNow, handleWebUpdateNow, handleContinueWithoutUpdateServer } = useMandatoryUpdate({
+	const [syncNotice, setSyncNotice] = import_react.useState(null);
+	const [showSplash, setShowSplash] = import_react.useState(true);
+	const handleSplashFinish = import_react.useCallback(() => {
+		setShowSplash(false);
+	}, []);
+	const { isCheckingBootVersion, latestWebManifest, isWebUpdating, webUpdateProgress, webUpdateError, shouldShowWebUpdateModal, showUpdateComplete, isMandatoryUpdateBlocking, handleWebUpdateNow } = useMandatoryUpdate({
 		isCloudAdmin,
 		isOnline
 	});
 	const [pinConfig, setPinConfig] = import_react.useState(() => loadPinConfig());
 	const [adminUnlocked, setAdminUnlocked] = import_react.useState(false);
 	const offlineHydratedRef = import_react.useRef(false);
+	const idbLoadSucceededRef = import_react.useRef(false);
 	const latestOfflineStateRef = import_react.useRef({
 		meta,
 		subjects,
@@ -62202,11 +56850,11 @@ function App() {
 				setSettings(stored.alertSettings);
 				saveAlertSettings(stored.alertSettings);
 			}
-			if (!hasLocalKey("24s20-custom-names") && stored.customNames) {
+			if (!hasLocalKey("24s20-custom-names") && stored.customNames && Object.keys(stored.customNames).length > 0) {
 				setCustomNames(stored.customNames);
 				saveCustomNames(stored.customNames);
 			}
-			if (!hasLocalKey("24s20-subject-notes") && stored.subjectNotes) {
+			if (!hasLocalKey("24s20-subject-notes") && stored.subjectNotes && Object.keys(stored.subjectNotes).length > 0) {
 				setSubjectNotes(stored.subjectNotes);
 				saveSubjectNotes(stored.subjectNotes);
 			}
@@ -62214,6 +56862,8 @@ function App() {
 				setTheme(stored.theme);
 				saveThemePreference(stored.theme);
 			}
+			hydrateSyncQueueFromIdb();
+			idbLoadSucceededRef.current = true;
 			offlineHydratedRef.current = true;
 			const curr = latestOfflineStateRef.current;
 			saveAllOfflineRecords({
@@ -62230,6 +56880,7 @@ function App() {
 				lastSyncedAt: stored.lastSyncedAt || (/* @__PURE__ */ new Date()).toISOString()
 			});
 		}).catch(() => {
+			idbLoadSucceededRef.current = false;
 			offlineHydratedRef.current = true;
 		});
 		return () => {
@@ -62237,20 +56888,38 @@ function App() {
 		};
 	}, []);
 	import_react.useEffect(() => {
-		if (!offlineHydratedRef.current) return;
-		saveAllOfflineRecords({
-			meta,
-			subjects,
-			schedule,
-			workingDays,
-			academicCalendars,
-			dayOrderConfig,
-			alertSettings: settings,
-			customNames,
-			subjectNotes,
-			theme,
-			lastSyncedAt: lastCloudUpdateIso || (/* @__PURE__ */ new Date()).toISOString()
-		});
+		if (!offlineHydratedRef.current || !idbLoadSucceededRef.current) return;
+		const persistSnapshot = () => {
+			const curr = latestOfflineStateRef.current;
+			saveAllOfflineRecords({
+				meta: curr.meta,
+				subjects: curr.subjects,
+				schedule: curr.schedule,
+				workingDays: curr.workingDays,
+				academicCalendars: curr.academicCalendars,
+				dayOrderConfig: curr.dayOrderConfig,
+				alertSettings: curr.settings,
+				customNames: curr.customNames,
+				subjectNotes: curr.subjectNotes,
+				theme: curr.theme,
+				lastSyncedAt: lastCloudUpdateIso || (/* @__PURE__ */ new Date()).toISOString()
+			});
+		};
+		const timer = window.setTimeout(persistSnapshot, 250);
+		const onHide = () => {
+			window.clearTimeout(timer);
+			persistSnapshot();
+		};
+		const onVisChange = () => {
+			if (document.visibilityState === "hidden") onHide();
+		};
+		window.addEventListener("pagehide", onHide);
+		document.addEventListener("visibilitychange", onVisChange);
+		return () => {
+			window.clearTimeout(timer);
+			window.removeEventListener("pagehide", onHide);
+			document.removeEventListener("visibilitychange", onVisChange);
+		};
 	}, [
 		meta,
 		subjects,
@@ -62286,17 +56955,50 @@ function App() {
 		};
 	}, []);
 	import_react.useEffect(() => {
-		const handleReconnect = () => {
-			reconnectFirestoreNetwork();
-		};
-		window.addEventListener("online", handleReconnect);
-		return () => {
-			window.removeEventListener("online", handleReconnect);
-		};
-	}, []);
+		if (!syncNotice) return;
+		const t = window.setTimeout(() => setSyncNotice(null), 3200);
+		return () => window.clearTimeout(t);
+	}, [syncNotice]);
 	import_react.useEffect(() => {
+		if (!isOnline) return;
+		let active = true;
+		const tryFlush = () => {
+			if (!active || !isCloudAdmin || !authUser || !hasPendingDayOrderSync()) return;
+			if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+			setCloudSaving(true);
+			flushDayOrderSyncQueue(saveDayOrderConfigToCloud).then((res) => {
+				if (!active) return;
+				if (res.syncedCount > 0) {
+					setCloudSynced(true);
+					setCloudError(null);
+					setLastCloudUpdateIso((/* @__PURE__ */ new Date()).toISOString());
+					setSyncNotice("Back online · Changes synced");
+				}
+			}).finally(() => {
+				if (active) setCloudSaving(false);
+			});
+		};
+		tryFlush();
+		const onVisible = () => {
+			if (document.visibilityState === "visible") tryFlush();
+		};
+		window.addEventListener("online", tryFlush);
+		document.addEventListener("visibilitychange", onVisible);
+		return () => {
+			active = false;
+			window.removeEventListener("online", tryFlush);
+			document.removeEventListener("visibilitychange", onVisible);
+		};
+	}, [
+		authUser,
+		isCloudAdmin,
+		isOnline
+	]);
+	import_react.useEffect(() => {
+		if (!isOnline) return;
 		return subscribeDayOrderConfig((payload) => {
 			if (payload) {
+				if (hasPendingDayOrderSync()) return;
 				const synced = syncDayOrderHolidaysWithCalendars(payload.config, academicCalendarsRef.current);
 				dayOrderConfigRef.current = synced.config;
 				setDayOrderConfig(synced.config);
@@ -62307,9 +57009,9 @@ function App() {
 		}, (err) => {
 			console.warn("Day order sync notice:", err.message);
 		});
-	}, []);
+	}, [isOnline]);
 	import_react.useEffect(() => {
-		if (isMandatoryUpdateBlocking || isCheckingBootVersion) {
+		if (isMandatoryUpdateBlocking) {
 			document.body.style.overflow = "hidden";
 			const guardState = {
 				...window.history.state || {},
@@ -62334,7 +57036,7 @@ function App() {
 			};
 		}
 		document.body.style.overflow = "";
-	}, [isCheckingBootVersion, isMandatoryUpdateBlocking]);
+	}, [isMandatoryUpdateBlocking]);
 	const handleSaveDayOrderConfig = import_react.useCallback(async (next) => {
 		dayOrderConfigRef.current = next;
 		setDayOrderConfig(next);
@@ -62344,14 +57046,21 @@ function App() {
 			setCloudError("Saved locally on this device. Sign in with the Admin Google account to publish to all users.");
 			return;
 		}
+		if (typeof navigator !== "undefined" && navigator.onLine === false) {
+			enqueueDayOrderSync(next, "Saved offline. Will sync automatically when online.");
+			setCloudError("Saved offline. Changes will sync automatically when internet returns.");
+			return;
+		}
 		setCloudSaving(true);
+		const revBeforeSave = getPendingDayOrderSync()?.revision ?? 0;
 		try {
 			await saveDayOrderConfigToCloud(next);
+			if (revBeforeSave > 0) markDayOrderSyncCompleted(revBeforeSave);
 			setCloudSynced(true);
+			setLastCloudUpdateIso((/* @__PURE__ */ new Date()).toISOString());
 		} catch (err) {
-			const msg = err instanceof Error ? err.message : "Failed to save to database.";
-			setCloudError(msg);
-			throw err;
+			enqueueDayOrderSync(next, err instanceof Error ? err.message : "Failed to save to database.");
+			setCloudError("Saved locally. Will retry syncing automatically when internet returns.");
 		} finally {
 			setCloudSaving(false);
 		}
@@ -62763,11 +57472,19 @@ function App() {
 		setDayOrderConfig(synced.config);
 		saveDayOrderConfigLocal(synced.config);
 		if (isCloudAdmin && authUser) {
+			if (typeof navigator !== "undefined" && navigator.onLine === false) {
+				enqueueDayOrderSync(synced.config, "Saved offline. Will sync when online.");
+				return synced;
+			}
 			setCloudSaving(true);
 			setCloudError(null);
-			saveDayOrderConfigToCloud(synced.config).then(() => setCloudSynced(true)).catch((err) => {
+			saveDayOrderConfigToCloud(synced.config).then(() => {
+				setCloudSynced(true);
+				setLastCloudUpdateIso((/* @__PURE__ */ new Date()).toISOString());
+			}).catch((err) => {
 				const msg = err instanceof Error ? err.message : "Failed to sync holidays to database.";
-				setCloudError(msg);
+				enqueueDayOrderSync(synced.config, msg);
+				setCloudError("Saved locally. Holidays will sync automatically when online.");
 			}).finally(() => setCloudSaving(false));
 		}
 		return synced;
@@ -62848,16 +57565,6 @@ function App() {
 		setTheme(isCurrentlyDark ? "light" : "dark");
 	};
 	const showInstallInHeader = !isInstalled && (isInstallable || isIOS);
-	if (shouldShowNativeUpdateModal) return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-		className: "min-h-screen bg-[#40287d] text-white",
-		children: /* @__PURE__ */ import_jsx_runtime.jsx(AppUpdateModal, {
-			installed: installedAppVersion,
-			config: appUpdateConfig,
-			progress: updateProgress,
-			onUpdateNow: handleNativeUpdateNow,
-			onOpenInstallSettings: requestNativeInstallPermission
-		})
-	});
 	if (shouldShowWebUpdateModal) return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
 		className: "min-h-screen bg-[#40287d] text-white",
 		children: /* @__PURE__ */ import_jsx_runtime.jsx(WebUpdateModal, {
@@ -62865,38 +57572,17 @@ function App() {
 			isUpdating: isWebUpdating,
 			progress: webUpdateProgress,
 			isOnline,
-			serverUnavailable: webUpdateServerUnavailable,
 			errorMessage: webUpdateError,
-			onUpdateNow: handleWebUpdateNow,
-			onContinueWithoutServer: handleContinueWithoutUpdateServer
+			onUpdateNow: handleWebUpdateNow
 		})
 	});
 	if (showUpdateComplete) return /* @__PURE__ */ import_jsx_runtime.jsx(UpdateCompleteScreen, { versionName: CURRENT_VERSION_NAME });
-	if (isCheckingBootVersion) return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-		role: "status",
-		"aria-live": "polite",
-		className: "min-h-screen bg-[#f5f6fa] dark:bg-[#0f1120] text-[#131629] dark:text-[#eef0fa] flex flex-col items-center justify-center p-6 select-none",
-		children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-			className: "flex flex-col items-center gap-3 text-center",
-			children: [
-				/* @__PURE__ */ import_jsx_runtime.jsx(LoaderCircle, {
-					className: "h-7 w-7 animate-spin text-[#2f5ee0] dark:text-[#89abff]",
-					"aria-hidden": "true"
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsx("p", {
-					className: "text-base font-bold tracking-tight font-display",
-					children: appTitle
-				}),
-				/* @__PURE__ */ import_jsx_runtime.jsx("p", {
-					className: "text-xs text-[#585e7a] dark:text-[#9ba1bf]",
-					children: "Checking for updates…"
-				})
-			]
-		})
-	});
-	return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+	return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 		className: "min-h-screen bg-[#f5f6fa] text-[#131629] dark:bg-[#0f1120] dark:text-[#eef0fa] flex flex-col",
-		children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+		children: [(showSplash || isCheckingBootVersion) && /* @__PURE__ */ import_jsx_runtime.jsx(SplashScreen, {
+			onFinish: handleSplashFinish,
+			hold: isCheckingBootVersion
+		}), !isCheckingBootVersion && /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 			className: "flex flex-1 flex-col",
 			children: [
 				/* @__PURE__ */ import_jsx_runtime.jsx("header", {
@@ -62997,6 +57683,12 @@ function App() {
 								className: "h-4 w-4 shrink-0",
 								"aria-hidden": "true"
 							}), /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: "You're Offline – Using Saved Data" })]
+						}),
+						isOnline && syncNotice && /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+							role: "status",
+							"aria-live": "polite",
+							className: "mb-5 flex items-center gap-2.5 rounded-xl border border-[#b7e4c7] dark:border-[#1e5c38] bg-[#e9f9ee] dark:bg-[#102c1c] px-4 py-2.5 text-xs sm:text-sm font-medium text-[#165b33] dark:text-[#9ae6b4]",
+							children: /* @__PURE__ */ import_jsx_runtime.jsx("span", { children: syncNotice })
 						}),
 						activeTab === "today" && /* @__PURE__ */ import_jsx_runtime.jsx(TodayView, {
 							now,
@@ -63122,7 +57814,7 @@ function App() {
 							]
 						}), /* @__PURE__ */ import_jsx_runtime.jsxs("span", {
 							className: "text-[9.5px] min-[380px]:text-[10.5px] sm:text-xs font-mono tabular-nums text-[#585e7a] dark:text-[#9ba1bf] leading-none whitespace-nowrap shrink-0",
-							children: ["v", CURRENT_VERSION_NAME]
+							children: ["v", "1.0.36"]
 						})]
 					})
 				}),
@@ -63162,7 +57854,7 @@ function App() {
 					}
 				})
 			]
-		})
+		})]
 	});
 }
 // src/components/ErrorBoundary.tsx

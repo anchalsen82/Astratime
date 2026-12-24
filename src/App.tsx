@@ -4,7 +4,6 @@ import {
   BookOpen,
   CalendarDays,
   LayoutGrid,
-  Loader2,
   Moon,
   ShieldCheck,
   Square,
@@ -72,12 +71,11 @@ import { AlertsView } from './components/AlertsView';
 import { AdminView } from './components/AdminView';
 import { AdminPinGate } from './components/AdminPinGate';
 import { SessionDetailModal } from './components/SessionDetailModal';
-import { AppUpdateModal } from './components/AppUpdateModal';
+import { SplashScreen } from './components/SplashScreen';
 import { UpdateCompleteScreen } from './components/UpdateCompleteScreen';
 import { WebUpdateModal } from './components/WebUpdateModal';
 import { loadPinConfig, savePinConfig, type StoredPinConfig } from './lib/adminPin';
 import {
-  requestNativeInstallPermission,
   stopNativeAlarm,
   syncNativeAlarms,
   triggerNativeTestAlarm,
@@ -113,6 +111,14 @@ import {
   loadAllOfflineRecords,
   saveAllOfflineRecords,
 } from './lib/offlineDb';
+import {
+  enqueueDayOrderSync,
+  flushDayOrderSyncQueue,
+  getPendingDayOrderSync,
+  hasPendingDayOrderSync,
+  hydrateSyncQueueFromIdb,
+  markDayOrderSyncCompleted,
+} from './lib/offlineSyncQueue';
 import { CURRENT_VERSION_NAME } from './lib/webAppUpdate';
 
 type TabId = 'today' | 'week' | 'subjects' | 'alerts' | 'admin';
@@ -191,29 +197,28 @@ export default function App() {
   const [cloudError, setCloudError] = useState<string | null>(null);
 
   const isOnline = useOnlineStatus();
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [showSplash, setShowSplash] = useState(true);
+  const handleSplashFinish = useCallback(() => {
+    setShowSplash(false);
+  }, []);
 
   const {
     isCheckingBootVersion,
-    installedAppVersion,
-    appUpdateConfig,
-    updateProgress,
     latestWebManifest,
     isWebUpdating,
     webUpdateProgress,
-    webUpdateServerUnavailable,
     webUpdateError,
-    shouldShowNativeUpdateModal,
     shouldShowWebUpdateModal,
     showUpdateComplete,
     isMandatoryUpdateBlocking,
-    handleNativeUpdateNow,
     handleWebUpdateNow,
-    handleContinueWithoutUpdateServer,
   } = useMandatoryUpdate({ isCloudAdmin, isOnline });
 
   const [pinConfig, setPinConfig] = useState<StoredPinConfig | null>(() => loadPinConfig());
   const [adminUnlocked, setAdminUnlocked] = useState(false);
   const offlineHydratedRef = useRef(false);
+  const idbLoadSucceededRef = useRef(false);
   const latestOfflineStateRef = useRef({
     meta,
     subjects,
@@ -311,11 +316,19 @@ export default function App() {
           setSettings(stored.alertSettings);
           saveAlertSettings(stored.alertSettings);
         }
-        if (!hasLocalKey('24s20-custom-names') && stored.customNames) {
+        if (
+          !hasLocalKey('24s20-custom-names') &&
+          stored.customNames &&
+          Object.keys(stored.customNames).length > 0
+        ) {
           setCustomNames(stored.customNames);
           saveCustomNames(stored.customNames);
         }
-        if (!hasLocalKey('24s20-subject-notes') && stored.subjectNotes) {
+        if (
+          !hasLocalKey('24s20-subject-notes') &&
+          stored.subjectNotes &&
+          Object.keys(stored.subjectNotes).length > 0
+        ) {
           setSubjectNotes(stored.subjectNotes);
           saveSubjectNotes(stored.subjectNotes);
         }
@@ -323,6 +336,8 @@ export default function App() {
           setTheme(stored.theme);
           saveThemePreference(stored.theme);
         }
+        void hydrateSyncQueueFromIdb();
+        idbLoadSucceededRef.current = true;
         offlineHydratedRef.current = true;
         const curr = latestOfflineStateRef.current;
         void saveAllOfflineRecords({
@@ -340,6 +355,8 @@ export default function App() {
         });
       })
       .catch(() => {
+        // Never overwrite valid existing IndexedDB data when a read fails transiently.
+        idbLoadSucceededRef.current = false;
         offlineHydratedRef.current = true;
       });
 
@@ -348,22 +365,46 @@ export default function App() {
     };
   }, []);
 
-  // Mirror all timetable, subject, Day Order, holiday, and user setting changes into IndexedDB
+  // Debounce mirroring all timetable, subject, Day Order, holiday, and setting changes
+  // into IndexedDB, with an immediate flush on pagehide/background for zero data loss.
   useEffect(() => {
-    if (!offlineHydratedRef.current) return;
-    void saveAllOfflineRecords({
-      meta,
-      subjects,
-      schedule,
-      workingDays,
-      academicCalendars,
-      dayOrderConfig,
-      alertSettings: settings,
-      customNames,
-      subjectNotes,
-      theme,
-      lastSyncedAt: lastCloudUpdateIso || new Date().toISOString(),
-    });
+    if (!offlineHydratedRef.current || !idbLoadSucceededRef.current) return;
+
+    const persistSnapshot = () => {
+      const curr = latestOfflineStateRef.current;
+      void saveAllOfflineRecords({
+        meta: curr.meta,
+        subjects: curr.subjects,
+        schedule: curr.schedule,
+        workingDays: curr.workingDays,
+        academicCalendars: curr.academicCalendars,
+        dayOrderConfig: curr.dayOrderConfig,
+        alertSettings: curr.settings,
+        customNames: curr.customNames,
+        subjectNotes: curr.subjectNotes,
+        theme: curr.theme,
+        lastSyncedAt: lastCloudUpdateIso || new Date().toISOString(),
+      });
+    };
+
+    const timer = window.setTimeout(persistSnapshot, 250);
+    const onHide = () => {
+      window.clearTimeout(timer);
+      persistSnapshot();
+    };
+    const onVisChange = () => {
+      if (document.visibilityState === 'hidden') {
+        onHide();
+      }
+    };
+
+    window.addEventListener('pagehide', onHide);
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pagehide', onHide);
+      document.removeEventListener('visibilitychange', onVisChange);
+    };
   }, [
     meta,
     subjects,
@@ -403,22 +444,62 @@ export default function App() {
     };
   }, []);
 
-  // Automatically reconnect cloud sync when internet returns (web + native Android)
+  // Automatically reconnect cloud sync and flush queued offline edits when internet returns
   useEffect(() => {
-    const handleReconnect = () => {
-      void reconnectFirestoreNetwork();
-    };
-    window.addEventListener('online', handleReconnect);
-    return () => {
-      window.removeEventListener('online', handleReconnect);
-    };
-  }, []);
+    if (!syncNotice) return;
+    const t = window.setTimeout(() => setSyncNotice(null), 3200);
+    return () => window.clearTimeout(t);
+  }, [syncNotice]);
 
-  // Live-subscribe to shared Continuous Day Order config so Admin changes apply to all users
   useEffect(() => {
+    if (!isOnline) return;
+    let active = true;
+    void reconnectFirestoreNetwork();
+
+    const tryFlush = () => {
+      if (!active || !isCloudAdmin || !authUser || !hasPendingDayOrderSync()) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      setCloudSaving(true);
+      void flushDayOrderSyncQueue(saveDayOrderConfigToCloud)
+        .then((res) => {
+          if (!active) return;
+          if (res.syncedCount > 0) {
+            setCloudSynced(true);
+            setCloudError(null);
+            setLastCloudUpdateIso(new Date().toISOString());
+            setSyncNotice('Back online · Changes synced');
+          }
+        })
+        .finally(() => {
+          if (active) setCloudSaving(false);
+        });
+    };
+
+    tryFlush();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tryFlush();
+    };
+    window.addEventListener('online', tryFlush);
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      active = false;
+      window.removeEventListener('online', tryFlush);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [authUser, isCloudAdmin, isOnline]);
+
+  // Live-subscribe to shared Continuous Day Order config only when online so offline launches
+  // stay instant with zero unnecessary Firebase network traffic.
+  useEffect(() => {
+    if (!isOnline) return;
     const unsubscribe = subscribeDayOrderConfig(
       (payload) => {
         if (payload) {
+          // Never overwrite newer unsynced local Admin changes with stale remote data.
+          if (hasPendingDayOrderSync()) {
+            return;
+          }
           const synced = syncDayOrderHolidaysWithCalendars(
             payload.config,
             academicCalendarsRef.current
@@ -437,14 +518,13 @@ export default function App() {
       }
     );
     return unsubscribe;
-  }, []);
+  }, [isOnline]);
 
 
 
-  // Block browser Back button, Escape key, and scrolling during boot version check or mandatory update screen
+  // Block browser Back button, Escape key, and scrolling only during mandatory update screen
   useEffect(() => {
-    const isLocked = isMandatoryUpdateBlocking || isCheckingBootVersion;
-    if (isLocked) {
+    if (isMandatoryUpdateBlocking) {
       document.body.style.overflow = 'hidden';
 
       const guardState = { ...(window.history.state || {}), kluMandatoryUpdateLock: true };
@@ -473,7 +553,7 @@ export default function App() {
 
     document.body.style.overflow = '';
     return undefined;
-  }, [isCheckingBootVersion, isMandatoryUpdateBlocking]);
+  }, [isMandatoryUpdateBlocking]);
 
 
 
@@ -491,14 +571,25 @@ export default function App() {
         return;
       }
 
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        enqueueDayOrderSync(next, 'Saved offline. Will sync automatically when online.');
+        setCloudError('Saved offline. Changes will sync automatically when internet returns.');
+        return;
+      }
+
       setCloudSaving(true);
+      const revBeforeSave = getPendingDayOrderSync()?.revision ?? 0;
       try {
         await saveDayOrderConfigToCloud(next);
+        if (revBeforeSave > 0) {
+          markDayOrderSyncCompleted(revBeforeSave);
+        }
         setCloudSynced(true);
+        setLastCloudUpdateIso(new Date().toISOString());
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Failed to save to database.';
-        setCloudError(msg);
-        throw err;
+        enqueueDayOrderSync(next, msg);
+        setCloudError('Saved locally. Will retry syncing automatically when internet returns.');
       } finally {
         setCloudSaving(false);
       }
@@ -1014,13 +1105,21 @@ export default function App() {
       setDayOrderConfig(synced.config);
       saveDayOrderConfigLocal(synced.config);
       if (isCloudAdmin && authUser) {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          enqueueDayOrderSync(synced.config, 'Saved offline. Will sync when online.');
+          return synced;
+        }
         setCloudSaving(true);
         setCloudError(null);
         void saveDayOrderConfigToCloud(synced.config)
-          .then(() => setCloudSynced(true))
+          .then(() => {
+            setCloudSynced(true);
+            setLastCloudUpdateIso(new Date().toISOString());
+          })
           .catch((err) => {
             const msg = err instanceof Error ? err.message : 'Failed to sync holidays to database.';
-            setCloudError(msg);
+            enqueueDayOrderSync(synced.config, msg);
+            setCloudError('Saved locally. Holidays will sync automatically when online.');
           })
           .finally(() => setCloudSaving(false));
       }
@@ -1112,22 +1211,8 @@ export default function App() {
 
   const showInstallInHeader = !isInstalled && (isInstallable || isIOS);
 
-  // Strict pre-dashboard gate: completely unmount student dashboard whenever a mandatory
-  // update is pending OR while checking the centralized backend version on startup.
-  if (shouldShowNativeUpdateModal) {
-    return (
-      <div className="min-h-screen bg-[#40287d] text-white">
-        <AppUpdateModal
-          installed={installedAppVersion}
-          config={appUpdateConfig}
-          progress={updateProgress}
-          onUpdateNow={handleNativeUpdateNow}
-          onOpenInstallSettings={requestNativeInstallPermission}
-        />
-      </div>
-    );
-  }
-
+  // Strict pre-dashboard gate: completely unmount student dashboard whenever a newer
+  // published build is required or being verified.
   if (shouldShowWebUpdateModal) {
     return (
       <div className="min-h-screen bg-[#40287d] text-white">
@@ -1136,10 +1221,8 @@ export default function App() {
           isUpdating={isWebUpdating}
           progress={webUpdateProgress}
           isOnline={isOnline}
-          serverUnavailable={webUpdateServerUnavailable}
           errorMessage={webUpdateError}
           onUpdateNow={handleWebUpdateNow}
-          onContinueWithoutServer={handleContinueWithoutUpdateServer}
         />
       </div>
     );
@@ -1149,27 +1232,14 @@ export default function App() {
     return <UpdateCompleteScreen versionName={CURRENT_VERSION_NAME} />;
   }
 
-  if (isCheckingBootVersion) {
-    return (
-      <div
-        role="status"
-        aria-live="polite"
-        className="min-h-screen bg-[#f5f6fa] dark:bg-[#0f1120] text-[#131629] dark:text-[#eef0fa] flex flex-col items-center justify-center p-6 select-none"
-      >
-        <div className="flex flex-col items-center gap-3 text-center">
-          <Loader2
-            className="h-7 w-7 animate-spin text-[#2f5ee0] dark:text-[#89abff]"
-            aria-hidden="true"
-          />
-          <p className="text-base font-bold tracking-tight font-display">{appTitle}</p>
-          <p className="text-xs text-[#585e7a] dark:text-[#9ba1bf]">Checking for updates…</p>
-        </div>
-      </div>
-    );
-  }
-
+  // Strictly keep the home screen unmounted until Firestore version verification completes.
+  // Reuses a single SplashScreen instance so the 1.2s animation plays smoothly once.
   return (
     <div className="min-h-screen bg-[#f5f6fa] text-[#131629] dark:bg-[#0f1120] dark:text-[#eef0fa] flex flex-col">
+      {(showSplash || isCheckingBootVersion) && (
+        <SplashScreen onFinish={handleSplashFinish} hold={isCheckingBootVersion} />
+      )}
+      {!isCheckingBootVersion && (
       <div className="flex flex-1 flex-col">
       {/* Top Bar — 3-Zone Contract */}
       <header className="sticky top-0 z-30 border-b border-[#e4e7f0] dark:border-[#232745] bg-[#f5f6fa]/90 dark:bg-[#0f1120]/90 backdrop-blur-md pt-safe">
@@ -1281,6 +1351,15 @@ export default function App() {
           >
             <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>You&apos;re Offline – Using Saved Data</span>
+          </div>
+        )}
+        {isOnline && syncNotice && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-5 flex items-center gap-2.5 rounded-xl border border-[#b7e4c7] dark:border-[#1e5c38] bg-[#e9f9ee] dark:bg-[#102c1c] px-4 py-2.5 text-xs sm:text-sm font-medium text-[#165b33] dark:text-[#9ae6b4]"
+          >
+            <span>{syncNotice}</span>
           </div>
         )}
 
@@ -1474,6 +1553,7 @@ export default function App() {
       )}
 
       </div>
+      )}
     </div>
   );
 }

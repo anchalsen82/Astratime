@@ -28,6 +28,21 @@ export interface OfflineSnapshot {
   theme: ThemePreference;
   appUpdateConfig: AppUpdateConfig;
   pendingUpdate: PendingMandatoryUpdate | null;
+  requiredVersion: {
+    versionName: string;
+    versionCode?: number;
+    buildId: string;
+    builtAt: string;
+    source: 'firestore' | 'appUpdate' | 'origin';
+    updatedAt: string;
+  } | null;
+  verifiedBuild?: {
+    buildId: string;
+    versionName: string;
+    builtAt: string;
+    verifiedAt: string;
+  } | null;
+  syncQueue?: unknown;
   lastSyncedAt: string;
 }
 

@@ -145,6 +145,11 @@ class AstraTimeBridge(
     }
 
     @JavascriptInterface
+    fun openExternalUrl(url: String) {
+        AppUpdater.openExternalUpdateUrl(activity, url)
+    }
+
+    @JavascriptInterface
     fun requestInstallUnknownAppsPermission() {
         AppUpdater.openInstallUnknownAppsSettings(activity)
     }
@@ -152,5 +157,30 @@ class AstraTimeBridge(
     @JavascriptInterface
     fun setUpdateLock(locked: Boolean) {
         activity.setUpdateLock(locked)
+    }
+
+    @JavascriptInterface
+    fun saveRequiredVersion(versionName: String, versionCode: Long) {
+        AppUpdater.saveRequiredVersion(activity.applicationContext, versionName, versionCode)
+    }
+
+    @JavascriptInterface
+    fun getRequiredVersion(): String {
+        return AppUpdater.getRequiredVersionJson(activity.applicationContext)
+    }
+
+    @JavascriptInterface
+    fun clearRequiredVersionIfInstalled(): Boolean {
+        return AppUpdater.clearRequiredVersionIfInstalled(activity.applicationContext)
+    }
+
+    @JavascriptInterface
+    fun reportRunningWebVersion(versionName: String, buildId: String) {
+        AppUpdater.reportRunningWebVersion(activity.applicationContext, versionName, buildId)
+    }
+
+    @JavascriptInterface
+    fun clearWebCache() {
+        activity.clearWebViewCache()
     }
 }
